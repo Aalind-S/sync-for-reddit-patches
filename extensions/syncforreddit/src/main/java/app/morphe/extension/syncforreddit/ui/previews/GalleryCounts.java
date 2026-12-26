@@ -64,8 +64,7 @@ public final class GalleryCounts extends PatchedditInterceptor {
         Request request = chain.request();
         Response response = chain.proceed(request);
         String host = request.url().host();
-        boolean badges = MediaBadges.isPatchIncluded() && !MediaBadges.SYNC.equals(MediaBadges.style())
-                && app.morphe.extension.syncforreddit.settings.SyncUpSettings.flag(MediaBadges.DETAILS, true);
+        boolean badges = badgeDetailsEnabled();
         boolean gifs = GifVideos.isPatchIncluded();
         boolean peeking = AlbumPeek.enabled();
         if (!(host.equals("reddit.com") || host.endsWith(".reddit.com")) || (!badges && !gifs && !peeking)) return response;
@@ -84,6 +83,30 @@ public final class GalleryCounts extends PatchedditInterceptor {
             Logger.printInfo(() -> "gallery counts: could not read a listing: " + ex);
         }
         return response;
+    }
+
+    private static boolean badgeDetailsEnabled() {
+        return MediaBadges.isPatchIncluded() && !MediaBadges.SYNC.equals(MediaBadges.style())
+                && app.morphe.extension.syncforreddit.settings.SyncUpSettings.flag(MediaBadges.DETAILS, true);
+    }
+
+    /**
+     * Archive recovery runs outside the listing observer and can supply media metadata
+     * after that observer has already read the native response. Reuse these caches
+     * with the completed post object, without another request or JSON parse.
+     */
+    public static void noteRecoveredPost(JSONObject post) {
+        if (post == null || !(post.has("gallery_data") || post.has("preview")
+                || post.has("media_metadata") || post.has("crosspost_parent_list"))) return;
+        try {
+            boolean badges = badgeDetailsEnabled();
+            boolean gifs = GifVideos.isPatchIncluded();
+            boolean peeking = AlbumPeek.enabled();
+            if (badges || gifs || peeking) notePost(post, badges, gifs || badges, peeking);
+        } catch (Exception ex) {
+            // Optional metadata caches must never make a recovered post fail to load.
+            Logger.printInfo(() -> "gallery counts: could not note recovered media: " + ex);
+        }
     }
 
     private static void noteLength(JSONObject post, String id) {
@@ -108,6 +131,15 @@ public final class GalleryCounts extends PatchedditInterceptor {
         }
         if (!(node instanceof JSONObject)) return;
         JSONObject object = (JSONObject) node;
+        notePost(object, badges, gifs, peeking);
+        for (String key : new String[] {"data", "children", "replies", "json", "things", "crosspost_parent_list"}) {
+            Object child = object.opt(key);
+            if (child instanceof JSONObject || child instanceof JSONArray)
+                walk(child, depth + 1, remaining, badges, gifs, peeking);
+        }
+    }
+
+    private static void notePost(JSONObject object, boolean badges, boolean gifs, boolean peeking) {
         JSONObject gallery = object.optJSONObject("gallery_data");
         String id = object.optString("id", "");
         if (!id.matches("[a-z0-9]{1,16}")) id = "";
@@ -122,10 +154,5 @@ public final class GalleryCounts extends PatchedditInterceptor {
         if (badges && !id.isEmpty()) noteLength(object, id);
         if (peeking && (gallery != null || object.has("crosspost_parent_list"))) GalleryPeekMetadata.note(object, id);
         if (gifs && (object.has("media_metadata") || object.has("preview"))) GifVideos.note(object, id);
-        for (String key : new String[] {"data", "children", "replies", "json", "things", "crosspost_parent_list"}) {
-            Object child = object.opt(key);
-            if (child instanceof JSONObject || child instanceof JSONArray)
-                walk(child, depth + 1, remaining, badges, gifs, peeking);
-        }
     }
 }

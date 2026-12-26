@@ -12,6 +12,7 @@ import android.os.SystemClock;
 import android.util.Log;
 import app.mix.extension.syncforreddit.shared.RedditListings;
 import app.mix.extension.syncforreddit.media.preview.PostPreviews;
+import app.morphe.extension.syncforreddit.ui.previews.GalleryCounts;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -118,6 +119,7 @@ final class BannedSubredditRestorer {
                 oldest = data.optLong("created_utc");
                 if (!UndeleteSettings.allows(RemovalIndicator.reason(data, true), feed)) continue;
                 children.put(new JSONObject().put("kind", "t3").put("data", data));
+                GalleryCounts.noteRecoveredPost(data);
                 RemovalIndicator.remember(id, "🚫");
             }
             String next = archived.length() == limit && lastId != null ? "t3_" + lastId : null;

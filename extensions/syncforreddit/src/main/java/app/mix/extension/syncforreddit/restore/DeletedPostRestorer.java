@@ -15,6 +15,7 @@ import app.mix.extension.syncforreddit.media.preview.PostPreviews;
 import app.mix.extension.syncforreddit.media.providers.ImgurMedia;
 import app.mix.extension.syncforreddit.shared.RedditListings;
 import app.morphe.extension.syncforreddit.gallery.GalleryRepair;
+import app.morphe.extension.syncforreddit.ui.previews.GalleryCounts;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -211,7 +212,10 @@ final class DeletedPostRestorer {
             }
             for (JSONObject post : strippedGalleries) {
                 JSONObject archived = lookup("t3_" + post.optString("id"));
-                changed |= GalleryRepair.restoreArchivedGallery(post, archived);
+                if (GalleryRepair.restoreArchivedGallery(post, archived)) {
+                    changed = true;
+                    GalleryCounts.noteRecoveredPost(post);
+                }
             }
             return changed || listing.has(LazyFeedRestore.FEED) ? listing.toString() : body;
         } catch (Exception error) {
@@ -249,6 +253,7 @@ final class DeletedPostRestorer {
                         + "/comments/" + id + "/");
             }
             RemovalIndicator.remember(id, RemovalIndicator.reason(post, true));
+            GalleryCounts.noteRecoveredPost(post);
 
             step = Diagnostics.traceElapsed(LOG_TAG, "recover normalize", step);
             boolean recoverTree = UndeleteSettings.automaticComments();
@@ -314,12 +319,16 @@ final class DeletedPostRestorer {
             }
             boolean gallery = GalleryRepair.strippedGallery(post);
             boolean author = deletedAuthor(post);
-            if (id.isEmpty() || (!gallery && !author)) return changed;
+            if (id.isEmpty() || (!gallery && !author)) {
+                if (changed) GalleryCounts.noteRecoveredPost(post);
+                return changed;
+            }
             JSONObject archived = postById(id, userAgent);
             if (archived != null) {
                 if (gallery) changed |= GalleryRepair.restoreArchivedGallery(post, archived);
                 if (author) changed |= fillAuthor(post, archived);
             }
+            if (changed) GalleryCounts.noteRecoveredPost(post);
             return changed;
         }
         if (id.isEmpty()) return false;
@@ -362,6 +371,7 @@ final class DeletedPostRestorer {
         changed |= PostPreviews.ensure(post);
         changed |= ArchiveMedia.stripKnown(post);
         ArchiveMedia.schedule(post, userAgent);
+        if (changed) GalleryCounts.noteRecoveredPost(post);
         return changed;
     }
 
