@@ -2,10 +2,28 @@ package app.template.patches.redditsync.removetelemetry
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.resourcePatch
+import org.w3c.dom.Element
 import app.morphe.patcher.Fingerprint
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.extension.sharedExtensionPatch
 import app.template.patches.redditsync.removetelemetry.fingerprints.crashlyticsGateFingerprint
 import app.template.patches.redditsync.removetelemetry.fingerprints.deviceRegistrationFingerprint
+
+private val hideOnboardingCrashlyticsRow = resourcePatch(
+    description = "Hides the retired Crashlytics switch while retaining its native preference object.",
+) {
+    execute {
+        document("res/xml/cat_onboarding_settings.xml").use { doc ->
+            val rows = doc.getElementsByTagName("*")
+            (0 until rows.length).map { rows.item(it) as Element }
+                .firstOrNull { it.getAttribute("android:key") == "onboarding_crashlytics" }
+                ?.apply {
+                    setAttribute("app:isPreferenceVisible", "false")
+                    setAttribute("android:enabled", "false")
+                }
+        }
+    }
+}
 
 /**
  * Target app: Sync for Reddit (com.laurencedawson.reddit_sync), v23.06.30-13:39. The
@@ -38,7 +56,7 @@ val removeTelemetryPatch = bytecodePatch(
     default = true,
 ) {
     dependsOn(app.unified.credits.attributionPatch)
-    dependsOn(disableAnalyticsCollectionPatch, sharedExtensionPatch)
+    dependsOn(disableAnalyticsCollectionPatch, sharedExtensionPatch, hideOnboardingCrashlyticsRow)
 
     compatibleWith(app.morphe.patches.reddit.customclients.sync.SyncForRedditFreeCompatible)
 

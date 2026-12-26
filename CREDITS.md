@@ -35,6 +35,8 @@ The merged comment-submission fix derives from [Mix](https://gitlab.com/IMXEren/
 
 The bounded inline-video poster fetching and caching approach derives from [TheLastWallaby/revanced-redditsync](https://github.com/TheLastWallaby/revanced-redditsync/blob/78052b822efb23455518f70be5c50eb35b909d5a/src/extension/app/revanced/extension/synccompat/CommentVideo.java); the loading placeholder and live span refresh also derive from Wallaby. Metadata poster discovery and standalone embedded-post recognition derive from Mix's RedditInlineVideo/InlineLinkedVideos. The existing Sync Up inline span renderer is retained. The experimental native inline-player bridge is adapted from Mix's InlineLinkedVideosPatch and RedditInlineVideo, with a single tap-started player and local lifecycle/fallback handling.
 
+The updated setup pages, phone preview drawings, menu and badge illustrations and onboarding icons derive from RashKash103's Sync Up. The merged setup credits all contributing projects; the original Sync Up support link is retained. Material outlined icons in the setup originate from the Apache 2.0 Material icon set, as credited in upstream source.
+
 ## Additional acknowledgements
 
 - [MorpheApp developers](https://github.com/MorpheApp) provided the patching foundation.

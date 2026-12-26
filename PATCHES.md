@@ -26,6 +26,7 @@ Source-level defaults. In-app settings and dependency selection can change behav
 | Continue on another device | Sync Up | true | On Android 17 and later, offers the post, subreddit, or picture open in Sync to the reader's other devices with Handoff, opening it there in Sync, or in a browser where Sync is not installed. |
 | Copy the text of any post | Sync Up | true | Adds Copy selftext to the Copy menu of a picture or link post that has text, as Sync offers on a text post. |
 | Custom fonts | Mix + Sync Up | true | Adds Google Sans Flex and imported variable fonts to Sync's typeface choices. |
+| Customize Sync setup | Sync Up + Unified | true | Extends native setup with optional style, menu, media badge, floating navigation and mature-content choices, selected settings and credits; removes retired Restore purchases. |
 | Customize the comment navigation bar | Sync Up + Unified | true | Optionally customizes comment navigation buttons, ordering, layout, colors and animation; native behavior is retained until enabled. |
 | Diagnostics and crash logging | Mix + sazap10 | true | Captures crashes, optionally exports reports to Downloads, and supports on-demand reports and detailed tracing. |
 | Disable ads | Sync Up | true | Removes the ads shown between posts. |

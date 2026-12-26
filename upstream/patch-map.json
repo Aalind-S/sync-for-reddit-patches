@@ -215,6 +215,17 @@
     "local": "app/mix/patches/reddit/sync/cosmetics/CustomFontsPatch.kt",
     "sharedTargets": []
   },
+  "Customize Sync setup": {
+    "candidates": [
+      "sync-up/patches/src/main/kotlin/app/morphe/patches/reddit/customclients/sync/syncforreddit/ui/onboarding/OnboardingPatch.kt",
+      "sync-up/extensions/syncforreddit/src/main/java/app/morphe/extension/syncforreddit/ui/onboarding/OnboardingPages.java"
+    ],
+    "implementation": "Sync Up + Unified",
+    "local": "app/morphe/patches/reddit/customclients/sync/syncforreddit/ui/onboarding/OnboardingPatch.kt",
+    "sharedTargets": [
+      "Lcom/laurencedawson/reddit_sync/ui/activities/OnboardingActivity;->onCreate(Landroid/os/Bundle;)V"
+    ]
+  },
   "Customize the comment navigation bar": {
     "candidates": [
       "sync-up/patches/src/main/kotlin/app/morphe/patches/reddit/customclients/sync/syncforreddit/ui/navigation/CommentBarPatch.kt"
