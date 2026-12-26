@@ -17,7 +17,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Random;
 
@@ -45,7 +47,8 @@ import okhttp3.ResponseBody;
  *
  * <ul>
  *   <li><b>RedditRand</b>, the default, a free service that picks from across Reddit. It is a
- *       third party and sees each request. Where it fails, Reddit search is asked instead.
+ *       third party and sees each request. Reddit verifies the suggested community; when the
+ *       provider fails or its result is unsuitable, Reddit search is asked instead.
  *   <li><b>Reddit search</b>: subreddits matching a word picked at random, one of them picked at
  *       random. Nothing leaves Reddit, but what comes back leans toward subreddits named for
  *       common words.
@@ -68,6 +71,8 @@ public class RandomSubredditPatch extends PatchedditInterceptor {
 
     /** How long the third party is given, before Reddit search is asked instead. */
     private static final int TIMEOUT_MS = 6000;
+    private static final int MAX_REDDIT_BYTES = 768 * 1024;
+    private static final int MAX_PROVIDER_BYTES = 64 * 1024;
 
     /** How many words are tried before Reddit search gives up. */
     private static final int TRIES = 4;
@@ -98,19 +103,26 @@ public class RandomSubredditPatch extends PatchedditInterceptor {
     protected Response doIntercept(@NonNull Chain chain) throws IOException {
         Request request = chain.request();
         HttpUrl url = request.url();
-        Boolean adult = whichRandom(url);
+        Boolean adult = "GET".equals(request.method()) ? whichRandom(url) : null;
         if (adult == null) {
             return chain.proceed(request);
         }
 
         String source = SyncUpSettings.word(SOURCE_KEY, REDDIT_RAND);
         String name = null;
-        if (REDDIT_RAND.equals(source)) {
+        boolean stop = false;
+        if (REDDIT_RAND.equals(source) && !chain.call().isCanceled()) {
             name = fromRedditRand(adult);
+            if (name != null && !chain.call().isCanceled()) {
+                Verification verified = verifyCandidate(chain, request, name, adult);
+                if (verified != Verification.VALID) name = null;
+                stop = verified == Verification.STOP;
+            }
         }
-        if (name == null && !chain.call().isCanceled()) {
+        if (name == null && !stop && !chain.call().isCanceled()) {
             name = fromRedditSearch(chain, request, adult);
         }
+        if (chain.call().isCanceled()) throw new IOException("Random subreddit request canceled");
         if (name == null) {
             Logger.printInfo(() -> "random: no subreddit from either source");
             return answer(request, 404, "{\"message\":\"Not Found\",\"error\":404}");
@@ -137,7 +149,11 @@ public class RandomSubredditPatch extends PatchedditInterceptor {
     @Nullable
     static Boolean whichRandom(HttpUrl url) {
         String host = url.host();
-        if (!host.equals("reddit.com") && !host.endsWith(".reddit.com")) {
+        if (!url.isHttps() || url.port() != 443 || !url.username().isEmpty()
+                || !url.password().isEmpty() || !(host.equals("reddit.com")
+                || host.equals("oauth.reddit.com") || host.equals("www.reddit.com")
+                || host.equals("api.reddit.com") || host.equals("old.reddit.com")
+                || host.equals("np.reddit.com"))) {
             return null;
         }
         String path = url.encodedPath().toLowerCase(Locale.ROOT);
@@ -169,7 +185,7 @@ public class RandomSubredditPatch extends PatchedditInterceptor {
                 return null;
             }
             try (InputStream input = connection.getInputStream()) {
-                return nameFromPath(new JSONObject(read(input)).optString("url", ""));
+                return nameFromPath(new JSONObject(read(input, MAX_PROVIDER_BYTES)).optString("url", ""));
             }
         } catch (Exception ex) {
             Logger.printInfo(() -> "random: RedditRand failed: " + ex);
@@ -192,21 +208,65 @@ public class RandomSubredditPatch extends PatchedditInterceptor {
             if (uri.isAbsolute()) {
                 String host = uri.getHost();
                 if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getRawUserInfo() != null ||
+                        (uri.getPort() != -1 && uri.getPort() != 443) ||
                         host == null || !(host.equalsIgnoreCase("reddit.com") ||
-                                host.toLowerCase(Locale.ROOT).endsWith(".reddit.com"))) return null;
+                                host.equalsIgnoreCase("www.reddit.com"))) return null;
             } else if (uri.getRawAuthority() != null) return null;
-            String actual = uri.getPath();
+            String actual = uri.getRawPath();
             if (actual == null) return null;
             java.util.regex.Matcher match = java.util.regex.Pattern.compile(
                     "^/?r/([A-Za-z0-9][A-Za-z0-9_]{1,20})/?$", java.util.regex.Pattern.CASE_INSENSITIVE)
                     .matcher(actual);
-            return match.matches() ? match.group(1) : null;
+            return match.matches() && isName(match.group(1)) ? match.group(1) : null;
         } catch (Exception invalid) { return null; }
     }
 
     /** A subreddit's name: letters, digits, and underscores, as Reddit allows. */
     static boolean isName(String name) {
-        return name != null && name.matches("[A-Za-z0-9][A-Za-z0-9_]{1,20}");
+        if (name == null || !name.matches("[A-Za-z0-9][A-Za-z0-9_]{1,20}")) return false;
+        String key = name.toLowerCase(Locale.ROOT);
+        return !key.startsWith("u_")
+                && !key.matches("random|randnsfw|all|popular|friends|mod|myrandom");
+    }
+
+    private enum Verification { VALID, INVALID, STOP }
+
+    /**
+     * A third-party URL is only a proposal. Verify the actual community through
+     * Reddit, with the same native client and auth already used for the search.
+     * Adapted from wchill/patcheddit RandomSubreddit (GPLv3).
+     */
+    private static Verification verifyCandidate(Chain chain, Request request, String name, boolean adult) {
+        HttpUrl about = request.url().newBuilder()
+                .encodedPath("/r/" + name + "/about.json").query(null)
+                .addQueryParameter("raw_json", "1").build();
+        try (Response response = chain.proceed(request.newBuilder().url(about).get().build())) {
+            if (!response.isSuccessful()) {
+                return terminal(response.code()) ? Verification.STOP : Verification.INVALID;
+            }
+            ResponseBody body = response.body();
+            if (body == null || body.contentLength() > MAX_REDDIT_BYTES) return Verification.INVALID;
+            JSONObject result = new JSONObject(read(body.byteStream(), MAX_REDDIT_BYTES));
+            JSONObject data = result.optJSONObject("data");
+            return "t5".equals(result.optString("kind")) && eligible(data, adult)
+                    && name.equalsIgnoreCase(data.optString("display_name"))
+                    ? Verification.VALID : Verification.INVALID;
+        } catch (Exception ex) {
+            Logger.printInfo(() -> "random: could not confirm RedditRand candidate");
+            return Verification.INVALID;
+        }
+    }
+
+    private static boolean terminal(int code) {
+        return code == 401 || code == 403 || code == 429;
+    }
+
+    private static boolean eligible(JSONObject data, boolean adult) {
+        return data != null && isName(data.optString("display_name", ""))
+                && "public".equals(data.optString("subreddit_type", ""))
+                && !data.optBoolean("quarantine", false)
+                && data.opt("over18") instanceof Boolean
+                && data.optBoolean("over18") == adult;
     }
 
     @Nullable
@@ -226,10 +286,11 @@ public class RandomSubredditPatch extends PatchedditInterceptor {
                 if (!answer.isSuccessful() || body == null) {
                     int code = answer.code();
                     Logger.printInfo(() -> "random: Reddit search answered " + code);
-                    if (code == 401 || code == 403 || code == 429) return null;
+                    if (terminal(code)) return null;
                     continue;
                 }
-                String name = pick(new JSONObject(body.string()), adult);
+                if (body.contentLength() > MAX_REDDIT_BYTES) continue;
+                String name = pick(new JSONObject(read(body.byteStream(), MAX_REDDIT_BYTES)), adult);
                 if (name != null) {
                     return name;
                 }
@@ -251,22 +312,16 @@ public class RandomSubredditPatch extends PatchedditInterceptor {
         if (children == null) {
             return null;
         }
-        List<String> names = new ArrayList<>();
+        Map<String, String> unique = new LinkedHashMap<>();
         for (int at = 0; at < children.length(); at++) {
             JSONObject child = children.optJSONObject(at);
-            JSONObject data = child == null ? null : child.optJSONObject("data");
-            if (data == null) {
-                continue;
-            }
-            String name = data.optString("display_name", "");
-            if (!isName(name) || name.startsWith("u_")
-                    || data.optBoolean("quarantine", false)
-                    || !"public".equals(data.optString("subreddit_type", "public"))
-                    || data.optBoolean("over18", false) != adult) {
-                continue;
-            }
-            names.add(name);
+            JSONObject data = child == null || !"t5".equals(child.optString("kind"))
+                    ? null : child.optJSONObject("data");
+            if (!eligible(data, adult)) continue;
+            String name = data.optString("display_name");
+            unique.putIfAbsent(name.toLowerCase(Locale.ROOT), name);
         }
+        List<String> names = new ArrayList<>(unique.values());
         return names.isEmpty() ? null : names.get(random.nextInt(names.size()));
     }
 
@@ -280,12 +335,12 @@ public class RandomSubredditPatch extends PatchedditInterceptor {
                 .build();
     }
 
-    private static String read(InputStream in) throws IOException {
+    private static String read(InputStream in, int limit) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buffer = new byte[4096];
         int read;
         while ((read = in.read(buffer)) != -1) {
-            if (out.size() + read > 64 * 1024) throw new IOException("Random response too large");
+            if (out.size() + read > limit) throw new IOException("Random response too large");
             out.write(buffer, 0, read);
         }
         return out.toString("UTF-8");
