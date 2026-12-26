@@ -299,6 +299,7 @@ public final class SwipeBack {
                 unblacken(activity);
             }
             boolean answered = activity.setTranslucent(translucent);
+            SEE_THROUGH.put(activity, translucent && answered);
             Logger.printInfo(() -> "swipe: setTranslucent(" + translucent + ") answered "
                     + answered);
             // Claimed whatever it answered. Turning translucency off answers false by design,
