@@ -23,12 +23,14 @@ import android.widget.TextView;
 import androidx.annotation.Nullable;
 import androidx.preference.Preference;
 
+import java.lang.reflect.Field;
 import java.util.Map;
 import java.util.WeakHashMap;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import app.morphe.extension.syncforreddit.ui.feedback.record.OnScreen;
+import com.laurencedawson.reddit_sync.ui.views.core.MaterialRow;
 
 /**
  * The icon set the app is drawn with.
@@ -137,6 +139,54 @@ public final class IconSets {
     public static void voted(View button, boolean voted) {
         if (button != null && button.isActivated() != voted) {
             button.setActivated(voted);
+        }
+    }
+
+    private static final String POST_MENU =
+            "com.laurencedawson.reddit_sync.ui.fragment_dialogs.bottom.PostMoreBottomSheetFragment";
+
+    /** After the native post menu binds its rows, draw the current saved/voted state.
+     *  This runs before the sheet or its dropdown copies are shown. */
+    public static void postMenuBound(Object sheet) {
+        if (sheet == null) return;
+        try {
+            Class<?> owner = sheet.getClass();
+            while (owner != null && !POST_MENU.equals(owner.getName())) {
+                owner = owner.getSuperclass();
+            }
+            if (owner == null) return;
+            Field model = owner.getDeclaredField("P0");
+            model.setAccessible(true);
+            Object value = model.get(sheet);
+            if (!(value instanceof xa.d)) return;
+            xa.d post = (xa.d) value;
+            menuIcon(owner, sheet, "mSave", post.K0()
+                    ? "outline_bookmark_24" : "outline_bookmark_border_24");
+            menuIcon(owner, sheet, "mUpvote", post.Z()
+                    ? "sync_up_icon_on_ic_arrow_upward_white_24dp"
+                    : "sync_up_icon_off_ic_arrow_upward_white_24dp");
+            menuIcon(owner, sheet, "mDownvote", post.W()
+                    ? "sync_up_icon_on_ic_arrow_downward_white_24dp"
+                    : "sync_up_icon_off_ic_arrow_downward_white_24dp");
+        } catch (Throwable ex) {
+            Logger.printInfo(() -> "icons: could not read the post menu: " + ex);
+        }
+    }
+
+    private static void menuIcon(Class<?> owner, Object sheet, String fieldName, String drawable) {
+        try {
+            Field field = owner.getDeclaredField(fieldName);
+            field.setAccessible(true);
+            Object value = field.get(sheet);
+            if (!(value instanceof MaterialRow)) return;
+            MaterialRow row = (MaterialRow) value;
+            if (row.getVisibility() != View.VISIBLE) return;
+            int id = row.getResources().getIdentifier(drawable, "drawable",
+                    row.getContext().getPackageName());
+            if (id != 0) row.d(id);
+        } catch (Throwable ex) {
+            // A missing or changed row must not prevent the other rows from binding.
+            Logger.printInfo(() -> "icons: could not update " + fieldName + ": " + ex);
         }
     }
 

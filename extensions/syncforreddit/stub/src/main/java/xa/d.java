@@ -121,6 +121,9 @@ public abstract class d {
         throw new UnsupportedOperationException("Stub");
     }
 
+    /** Whether the reader has saved it. */
+    public abstract boolean K0();
+
     /** Whether the reader has upvoted it. */
     public boolean Z() {
         throw new UnsupportedOperationException("stub");

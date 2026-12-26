@@ -9,6 +9,8 @@ import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patches.reddit.customclients.sync.SyncForRedditCompatible
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.extension.sharedExtensionPatch
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.settings.GatheredSettings
+import app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.postSheetBindingFingerprint
+import app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.style.callBeforeEachReturn
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.swipe.applicationStartsFingerprint
 import app.morphe.patches.util.requireExtensionMethods
 import org.w3c.dom.Element
@@ -281,6 +283,13 @@ val iconSetsPatch = bytecodePatch(
             "$EXTENSION->watch(Landroid/app/Application;)V",
             "$EXTENSION->voted(Landroid/view/View;Z)V",
             "$EXTENSION->settle(Lpa/d;)V",
+            "$EXTENSION->postMenuBound(Ljava/lang/Object;)V",
+        )
+
+        // Use the existing exact post-menu fingerprint rather than adding a general
+        // sheet-start hook. Other menu patches bind/reorder rows independently.
+        postSheetBindingFingerprint.method.callBeforeEachReturn(
+            "invoke-static/range { p0 .. p0 }, $EXTENSION->postMenuBound(Ljava/lang/Object;)V",
         )
 
         // Before any window exists, so the first screen is drawn with the chosen set.

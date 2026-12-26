@@ -103,10 +103,15 @@ All eight configured branches were checked using Git. Two have moved since the 2
 - During native/archived chronological merging, keep recovered entries from the healthy stream and retain Reddit's native cursor, window and four-page scan bound. Reset the unavailable-stream mask for each new native window; preserve partial-history warning. Non-chronological native-feed behavior is unchanged. Parent-post enrichment is best effort and fills the same existing empty fallback fields when its request fails, rather than dropping every comment.
 - Keep the existing timestamp-based Arctic Shift paging: equal-second boundary records can still be skipped, and restart or eviction of a partial cursor loses its in-memory stream mask. No changes to public patches, settings defaults or fingerprint hooks. No build or runtime test.
 
+## Fifteenth stage: post-menu icons and online count
+
+- Port Sync Up's filled save/upvote/downvote icons into the existing Icon sets patch. Verified the exact native post-menu model field P0, the three MaterialRow fields, xa.d.K0()/Z()/W() and the existing icon-set resource generators against the decoded base APK and source. Use its existing postSheetBindingFingerprint (o2), at the native method return after row binding, instead of another general s9/f.m2 start hook. Set active and inactive icons independently on every bind so a reused row cannot keep an old filled icon. Leave hidden rows and missing resources untouched; no menu order or action change. Add only the compile-only K0() declaration. Existing icon preference and public patch defaults are unchanged. Stock Sync's vote resources intentionally still use the same original drawing for both states, and custom icon packs without a distinct filled asset likewise retain their existing fallback; the saved bookmark has distinct stock assets.
+- Confirmed Sync Up's Hide the online count targets LargeToolbarDescription.J(int,int) and skips its online segment only when the count is zero or negative. Our Show subreddit weekly stats replaces the same body, shows members, and adds weekly visitors/contributions only when present. Its missing-data fallback already hides the obsolete online count in both header and About. No redundant patch.
+- Sync Up's FloatingBarPatch onboarding flag was already adapted through SyncHooks.useFloatingBar. HiddenPreviews, GalleryCounts and the new GIF duration behavior were covered in stages four through seven. Source-only inspection; no build or runtime verification.
+
 ## Next stages
 
 - Mix: final audit, including remaining differences in profile pagination (native-first design intentionally retained).
-- Sync Up: a separate Hide online count patch overlaps the already selected weekly stats replacement; do not restore the redundant patch without checking coverage.
 - Outstanding source-changing revisions from prior scans are not yet accepted. Compare all remaining modified source files; then final dependency/shared-hook review.
 
 Existing public patch defaults unchanged; new Fix profile links, Show subreddit restrictions, Scrub through GIFs, Slide through a gallery while peeking, Fix Open in browser, Say why media is missing, Choose the post menu's rows and Choose swipe actions in one sheet, Show mature content and Customize Sync setup use their upstream true defaults. No build or runtime test was performed.
