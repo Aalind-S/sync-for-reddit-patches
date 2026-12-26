@@ -47,6 +47,27 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
     private static final int PAGE = 25;
     // At most this many archive pages per native page, including overview's two streams.
     private static final int MAX_MERGE_PAGES = 4;
+    private static final int POSTS = 1, COMMENTS = 2;
+
+    private static final class ArchiveCursor {
+        final long before;
+        final int unavailable;
+        ArchiveCursor(long before, int unavailable) {
+            this.before = before;
+            this.unavailable = unavailable;
+        }
+    }
+
+    private static final class ArchivePage {
+        final JSONArray entries;
+        final int unavailable;
+        final boolean more;
+        ArchivePage(JSONArray entries, int unavailable, boolean more) {
+            this.entries = entries;
+            this.unavailable = unavailable;
+            this.more = more;
+        }
+    }
 
     /**
      * Where each page served leaves off. Reddit pages by naming the last entry of a page and
@@ -56,10 +77,10 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
      */
     private static final int CURSORS_HELD = 256;
 
-    private static final Map<String, Long> cursors =
-            new LinkedHashMap<String, Long>(CURSORS_HELD, 0.75f, true) {
+    private static final Map<String, ArchiveCursor> cursors =
+            new LinkedHashMap<String, ArchiveCursor>(CURSORS_HELD, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<String, ArchiveCursor> eldest) {
                     return size() > CURSORS_HELD;
                 }
             };
@@ -128,16 +149,21 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
                     || knownLiveCursor(tab, requestedAfter) != null)) {
                 return rebuilt(response, request, contentType, original);
             }
-            long before = startOf(tab, requestedAfter);
-            JSONArray archived = fetch(tab, before);
-            if (!tab.current()) return rebuilt(response, request, contentType, original);
+            ArchiveCursor held = knownArchiveCursor(tab, requestedAfter);
+            long before = held == null ? startOf(tab, requestedAfter) : held.before;
+            ArchivePage page = fetch(tab, before, held == null ? 0 : held.unavailable);
+            JSONArray archived = page.entries;
+            if (!tab.current() || chain.call().isCanceled() || Thread.currentThread().isInterrupted())
+                return rebuilt(response, request, contentType, original);
+            if (page.unavailable != 0) HiddenPosts.partialHistory(tab.author);
             if (archived.length() == 0) {
                 Logger.printDebug(() -> "The archive has no more " + tab.kind + " by " + tab.author);
-                // Nothing to put in its place, so a refusal is left as one rather than being
-                // dressed up as an empty profile.
-                return refused
+                // Preserve an initial refusal. A known archive cursor, however, can
+                // reach the genuine end of a previously served archive scroll.
+                if (refused) return held == null
                         ? rebuilt(response, request, contentType, original)
-                        : rebuilt(response, request, contentType, listing(tab, archived, false));
+                        : served(response, request, contentType, listing(tab, page));
+                return rebuilt(response, request, contentType, listing(tab, page));
             }
 
             Logger.printInfo(() -> "Serving " + archived.length() + " archived " + tab.kind
@@ -153,7 +179,7 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
             // A short page is the end of what the archive holds, so say so rather than offering
             // a cursor that would come back empty.
             return served(response, request, contentType,
-                    listing(tab, archived, archived.length() >= PAGE));
+                    listing(tab, page));
         } catch (JSONException | IOException ex) {
             Logger.printInfo(() -> "Archive profile request failed for " + tab.author, ex);
             if (!tab.current() || chain.call().isCanceled() || Thread.currentThread().isInterrupted()) {
@@ -252,16 +278,20 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
             Set<String> seen = new LinkedHashSet<>(listed);
             long before = upper;
             boolean complete = false;
+            int unavailable = 0;
             for (int page = 0; page < MAX_MERGE_PAGES; page++) {
-                JSONArray archived;
+                ArchivePage archivePage;
                 try {
-                    archived = fetch(tab, before);
+                    archivePage = fetch(tab, before, unavailable);
                 } catch (IOException | JSONException failure) {
                     if (page == 0) throw failure;
                     Logger.printInfo(() -> "hidden: later archive page failed: " + failure);
                     break;
                 }
-                if (!tab.current()) return rebuilt(response, request, contentType, original);
+                if (!tab.current() || chain.call().isCanceled() || Thread.currentThread().isInterrupted())
+                    return rebuilt(response, request, contentType, original);
+                unavailable = archivePage.unavailable;
+                JSONArray archived = archivePage.entries;
                 long bottom = Long.MAX_VALUE;
                 for (int each = 0; each < archived.length(); each++) {
                     JSONObject entry = archived.optJSONObject(each);
@@ -274,15 +304,15 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
                     if (!lastPage && written < oldest) continue;
                     put.put(entry);
                 }
-                if (archived.length() < PAGE || (!lastPage && bottom <= oldest)) {
+                if (!archivePage.more || (!lastPage && bottom <= oldest)) {
                     complete = true;
                     break;
                 }
                 if (bottom == Long.MAX_VALUE || bottom == before) break;
                 before = bottom;
             }
-            if (!complete) {
-                Logger.printInfo(() -> "hidden: archive scan limit reached for " + tab.author
+            if (!complete || unavailable != 0) {
+                Logger.printInfo(() -> "hidden: archive scan incomplete for " + tab.author
                         + "; some older entries may be missing");
                 if (tab.current()) HiddenPosts.partialHistory(tab.author);
             }
@@ -374,22 +404,53 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
     /**
      * @param before Where the previous page left off, or zero for the newest.
      */
-    private static JSONArray fetch(Tab tab, long before) throws IOException, JSONException {
+    private static ArchivePage fetch(Tab tab, long before, int unavailable)
+            throws IOException, JSONException {
         if (!tab.kind.equals("overview")) {
-            JSONArray entries = withNames(ArcticShift.searchByAuthor(tab.kind, tab.author, PAGE, before), tab.kind);
-            if (tab.kind.equals("comments")) {
-                describeParents(entries);
-            }
-            return entries;
+            JSONArray entries = fetchKind(tab, tab.kind, before);
+            return new ArchivePage(entries, 0, entries.length() >= PAGE);
         }
 
-        // An overview is both, in the order they were written. Each side is asked for a whole
-        // page from the same moment and the two are merged, since which of them the next entry
-        // comes from is not known until both have been seen.
-        JSONArray posts = withNames(ArcticShift.searchByAuthor("posts", tab.author, PAGE, before), "posts");
-        JSONArray comments = withNames(ArcticShift.searchByAuthor("comments", tab.author, PAGE, before), "comments");
-        describeParents(comments);
-        return newestFirst(posts, comments);
+        // Keep a failed stream out of this scroll/window. Resuming it below a
+        // shared cursor would silently skip its missing interval. Refresh retries both.
+        JSONArray posts = new JSONArray();
+        JSONArray comments = new JSONArray();
+        Exception failure = null;
+        int failed = unavailable;
+        if ((unavailable & POSTS) == 0) {
+            try {
+                posts = fetchKind(tab, "posts", before);
+            } catch (IOException | JSONException ex) {
+                failed |= POSTS;
+                failure = ex;
+                Logger.printInfo(() -> "Archive profile posts failed for " + tab.author, ex);
+            }
+        }
+        if ((unavailable & COMMENTS) == 0) {
+            try {
+                comments = fetchKind(tab, "comments", before);
+            } catch (IOException | JSONException ex) {
+                failed |= COMMENTS;
+                failure = ex;
+                Logger.printInfo(() -> "Archive profile comments failed for " + tab.author, ex);
+            }
+        }
+        JSONArray entries = newestFirst(posts, comments);
+        // A fresh failure is not a successful empty profile. A healthy stream
+        // that was already carrying a partial scroll may naturally run out.
+        if (failure != null && (failed == (POSTS | COMMENTS) || entries.length() == 0)) {
+            throw new IOException("Archive profile streams unavailable", failure);
+        }
+        boolean more = posts.length() >= PAGE || comments.length() >= PAGE
+                || posts.length() + comments.length() > PAGE;
+        return new ArchivePage(entries, failed, more);
+    }
+
+    private static JSONArray fetchKind(Tab tab, String kind, long before)
+            throws IOException, JSONException {
+        JSONArray entries = withNames(ArcticShift.searchByAuthor(kind, tab.author, PAGE, before), kind);
+        if (kind.equals("comments")) describeParents(entries);
+        return entries;
     }
 
     private static JSONArray withNames(JSONArray entries, String kind) throws JSONException {
@@ -439,20 +500,20 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
         synchronized (liveCursors) { liveCursors.put(tab.prefix + cursor, written); }
     }
 
-    /**
-     * @return The moment the entry a cursor names was written, or zero to start from the newest.
-     */
+    @Nullable
+    private static ArchiveCursor knownArchiveCursor(Tab tab, @Nullable String after) {
+        if (after == null || after.isEmpty()) return null;
+        synchronized (cursors) { return cursors.get(tab.prefix + after); }
+    }
+
+    /** Returns the cursor timestamp, or zero to start from the newest. */
     private static long startOf(Tab tab, @Nullable String after) throws IOException {
         if (after == null || after.isEmpty()) {
             return 0;
         }
 
-        synchronized (cursors) {
-            Long held = cursors.get(tab.prefix + after);
-            if (held != null) {
-                return held;
-            }
-        }
+        ArchiveCursor held = knownArchiveCursor(tab, after);
+        if (held != null) return held.before;
 
         // Not held any more, which happens when a scroll resumes after a restart. The entry the
         // cursor names says when it was written, so ask about that one rather than starting over.
@@ -478,7 +539,7 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
      * what it knows of them written in. Every field is set either way: a listing that leaves one
      * out is one Sync will not read.
      */
-    private static void describeParents(JSONArray comments) throws IOException, JSONException {
+    private static void describeParents(JSONArray comments) throws JSONException {
         Set<String> ids = new LinkedHashSet<>();
         for (int i = 0; i < comments.length(); i++) {
             JSONObject comment = comments.optJSONObject(i);
@@ -489,7 +550,15 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
             }
         }
 
-        Map<String, JSONObject> posts = ArcticShift.getSubmissions(ids);
+        Map<String, JSONObject> posts = Collections.emptyMap();
+        if (!ids.isEmpty()) {
+            try {
+                posts = ArcticShift.getSubmissions(ids);
+            } catch (IOException | JSONException ex) {
+                // Parent enrichment is optional; the comments themselves are usable.
+                Logger.printInfo(() -> "Archive profile parent metadata unavailable", ex);
+            }
+        }
 
         for (int i = 0; i < comments.length(); i++) {
             JSONObject comment = comments.optJSONObject(i);
@@ -525,7 +594,8 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
      * Wraps what the archive holds in the shape Reddit would have sent. Each entry already
      * carries its full name, which is where its kind comes from and what a cursor is made of.
      */
-    private static String listing(Tab tab, JSONArray archived, boolean more) throws JSONException {
+    private static String listing(Tab tab, ArchivePage page) throws JSONException {
+        JSONArray archived = page.entries;
         JSONArray children = new JSONArray();
         for (int i = 0; i < archived.length(); i++) {
             JSONObject entry = archived.optJSONObject(i);
@@ -542,12 +612,13 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
         }
 
         String cursor = null;
-        if (more && children.length() > 0) {
+        if (page.more && children.length() > 0) {
             JSONObject last = children.getJSONObject(children.length() - 1).getJSONObject("data");
             cursor = last.optString("name", "");
             if (!cursor.isEmpty()) {
                 synchronized (cursors) {
-                    cursors.put(tab.prefix + cursor, last.optLong("created_utc", 0));
+                    cursors.put(tab.prefix + cursor,
+                            new ArchiveCursor(last.optLong("created_utc", 0), page.unavailable));
                 }
             }
         }

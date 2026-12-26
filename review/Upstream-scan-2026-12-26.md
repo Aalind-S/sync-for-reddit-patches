@@ -97,9 +97,15 @@ All eight configured branches were checked using Git. Two have moved since the 2
 - Port upstream style, menu and badge previews, using actual applied-patch arrays/rows; no changed appearance defaults. Retain the native Settings fragment and flair/awards handlers instead of porting fragment replacement, settings stubs, or duplicate preference wiring. Import independent checkbox rows from applied patches. Hide the native Crashlytics preference (keep its object for the native lookup) only when Remove telemetry is selected. Mature content uses the single existing confirmation dialog, not upstream's separate account mutation UI. Credits link the merged repository, all original authors and Sync Up's original project/support link.
 - No build or runtime test. Native preference visibility, resource-finalization order, holder layout on the device and navigation selection remain to be verified.
 
+## Fourteenth stage: partial archive overview and paging
+
+- Compared Mix's independent posts/comments streams with the existing native-first archive profile interceptor. Keep the healthy side when one overview stream fails and warn that some hidden history may be missing. Carry the unavailable stream mask with the bounded, account-scoped archive cursor; refresh starts at the top and retries both. A newly failed request that yields no entries remains a failure, not a fabricated empty success. A known archive-only scroll can end normally when its remaining stream is exhausted.
+- During native/archived chronological merging, keep recovered entries from the healthy stream and retain Reddit's native cursor, window and four-page scan bound. Reset the unavailable-stream mask for each new native window; preserve partial-history warning. Non-chronological native-feed behavior is unchanged. Parent-post enrichment is best effort and fills the same existing empty fallback fields when its request fails, rather than dropping every comment.
+- Keep the existing timestamp-based Arctic Shift paging: equal-second boundary records can still be skipped, and restart or eviction of a partial cursor loses its in-memory stream mask. No changes to public patches, settings defaults or fingerprint hooks. No build or runtime test.
+
 ## Next stages
 
-- Mix: remaining profile/paging differences (especially archive-only overview with a failed stream) and final audit.
+- Mix: final audit, including remaining differences in profile pagination (native-first design intentionally retained).
 - Sync Up: a separate Hide online count patch overlaps the already selected weekly stats replacement; do not restore the redundant patch without checking coverage.
 - Outstanding source-changing revisions from prior scans are not yet accepted. Compare all remaining modified source files; then final dependency/shared-hook review.
 
