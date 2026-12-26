@@ -52,7 +52,8 @@ private val RETIRED_REQUESTS = listOf(
 
 val skipSyncRetiredMediaHosts = bytecodePatch(
     name = "Skip retired media hosts",
-    description = "Show links to vid.me, sli.mg, Eroshare, picsarus, Tumblr posts and DeviantArt pages as ordinary link " +
+    description = "Show links to vid.me, sli.mg, Eroshare, picsarus, Tumblr posts, DeviantArt pages and " +
+        "Gfycat (unless RedGifs redirection is selected) as ordinary link " +
         "cards that open the original URL, instead of sending them to the shut-down resolvers (or DeviantArt's plain-HTTP " +
         "oEmbed lookup) and failing.",
 ) {
@@ -81,6 +82,13 @@ val skipSyncRetiredMediaHosts = bytecodePatch(
         if (media.code().any { it.methodRef()?.definingClass == RETIRED }) throw PatchException("Retired media host skip is already installed.")
         layout(media.implementation!!.registerCount >= 2 && media.hasStrings("i.reddituploads.com", "v.redd.it") &&
             listOf("H", "z", "e").all { media.calls(LINK_TYPES, it) }, "Sync media link classifier")
+        // Gfycat is unlike the other retired hosts: the independent RedGifs patch
+        // still resolves migrated videos. Keep its native classifier when it is included.
+        val gfycatClassifier = types.method("h", string, "Z")
+        layout(gfycatClassifier.implementation!!.registerCount == 4 &&
+            gfycatClassifier.hasStrings("gfycat.com", "https://gfycat.com/") &&
+            gfycatClassifier.calls(LINK_TYPES, "a"), "Sync Gfycat classifier")
+
         // Each classifier only routes to a shut-down resolver: vid.me (H), sli.mg (z), DeviantArt's
         // plain-HTTP oEmbed (e) and Tumblr's v2 blog API (C). All read the host with y7.c.a.
         val dead = mapOf(
@@ -124,6 +132,14 @@ val skipSyncRetiredMediaHosts = bytecodePatch(
         }
 
         // All layouts verified; edit.
+        app.morphe.patches.util.requireExtensionMethods("$RETIRED->skipGfycat()Z")
+        gfycatClassifier.addInstructionsWithLabels(0, """
+            invoke-static {}, $RETIRED->skipGfycat()Z
+            move-result v0
+            if-eqz v0, :original
+            const/4 v0, 0x0
+            return v0
+        """.trimIndent(), ExternalLabel("original", gfycatClassifier.code()[0]))
         for (classifier in dead) classifier.resetBody(classifier.implementation!!.registerCount, """
             const/4 v0, 0x0
             return v0

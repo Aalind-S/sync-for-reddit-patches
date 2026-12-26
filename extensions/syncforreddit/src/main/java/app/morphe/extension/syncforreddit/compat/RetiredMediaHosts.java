@@ -3,6 +3,7 @@ package app.morphe.extension.syncforreddit.compat;
 
 import java.util.Locale;
 import org.json.JSONObject;
+import app.morphe.extension.syncforreddit.RedirectGfycatPatch;
 
 /**
  * Media hosts that have shut down. Sync 23033 still treats their links as media: it opens them in
@@ -24,11 +25,17 @@ public final class RetiredMediaHosts {
     private RetiredMediaHosts() {
     }
 
+    /** Prefer working RedGifs mirrors when that independent patch was selected. */
+    public static boolean skipGfycat() {
+        return !RedirectGfycatPatch.get().isPatchIncluded();
+    }
+
     /** True if the link is an http(s) or scheme-less link to a retired media host. */
     public static boolean isRetired(String link) {
         try {
             String host = host(link);
             if (host == null) return false;
+            if (host.equals("gfycat.com") || host.endsWith(".gfycat.com")) return skipGfycat();
             for (String retired : HOSTS) {
                 if (host.equals(retired) || host.endsWith("." + retired)) return true;
             }
