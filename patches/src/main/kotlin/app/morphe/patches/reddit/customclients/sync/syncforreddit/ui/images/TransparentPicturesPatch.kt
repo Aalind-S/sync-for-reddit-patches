@@ -59,7 +59,7 @@ val transparentPicturesPatch = bytecodePatch(
     dependsOn(app.unified.credits.attributionPatch)
     category("2. Media")
 
-    dependsOn(sharedExtensionPatch)
+    dependsOn(sharedExtensionPatch, stillImageHook)
 
     compatibleWith(*SyncForRedditCompatible)
 
@@ -74,6 +74,14 @@ val transparentPicturesPatch = bytecodePatch(
             name = "isPatchIncluded",
         ).method.returnEarly(true)
 
+    }
+}
+
+// Inspect the original drawable before matting it. Each extension checks its own flag.
+internal val stillImageHook = bytecodePatch {
+    dependsOn(sharedExtensionPatch)
+    execute {
+        val ai = "Lapp/morphe/extension/syncforreddit/ui/aipatterns/AiPatterns;"
         Fingerprint(
             definingClass = THE_VIEWER_PHOTO_VIEW,
             name = "setImageDrawable",
@@ -82,7 +90,8 @@ val transparentPicturesPatch = bytecodePatch(
         ).method.addInstructions(
             0,
             """
-                invoke-static       { p1 }, $EXTENSION_CLASS_DESCRIPTOR->$MATTED_METHOD
+                invoke-static/range { p0 .. p1 }, $ai->drawn(Ljava/lang/Object;Landroid/graphics/drawable/Drawable;)V
+                invoke-static/range { p1 .. p1 }, $EXTENSION_CLASS_DESCRIPTOR->$MATTED_METHOD
                 move-result-object  p1
             """,
         )
@@ -98,7 +107,10 @@ val transparentPicturesPatch = bytecodePatch(
             returnType = "V",
         ).method.addInstructions(
             0,
-            "invoke-static       { p0, p1 }, $EXTENSION_CLASS_DESCRIPTOR->$BACKDROP_METHOD",
+            """
+                invoke-static/range { p0 .. p1 }, $ai->seen(Ljava/lang/Object;Ljava/lang/Object;)V
+                invoke-static/range { p0 .. p1 }, $EXTENSION_CLASS_DESCRIPTOR->$BACKDROP_METHOD
+            """,
         )
     }
 }

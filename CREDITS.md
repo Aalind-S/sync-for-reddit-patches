@@ -44,3 +44,5 @@ The updated setup pages, phone preview drawings, menu and badge illustrations an
 - The [third-party asset notice](NOTICE) preserves the icon license and attribution.
 
 This collection is distributed under GNU GPL version 3. Individual files retain their original copyright, additional terms and any later-version permissions their authors granted. Keep the [upstream notices](notices/), attribution messages and original headers with redistributed sources. The license covers the patch sources and does not grant rights to the Sync APK, Reddit services or third-party trademarks.
+
+Image pattern checks adapted from RashKash103/Sync Up dev e75faf33470f. Rinne414 and additional contributors are credited in the [bundled pattern license](patches/src/main/resources/sync_up_ai_patterns/LICENSE.txt), also installed with the optional patch.

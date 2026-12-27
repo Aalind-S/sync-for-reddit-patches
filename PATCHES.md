@@ -89,6 +89,7 @@ Source-level defaults. In-app settings and dependency selection can change behav
 | Keep transparency in a picture | Sync Up | true | Draws the transparent parts of a picture opened in the viewer as the background behind it rather than as white. |
 | Keep your place in a feed | Sync Up | true | Returns a feed to the post you were on rather than to the top, where posts have been cleared out of the cache while you were reading. |
 | Keyword filter matching | Mix | true | Adds whole-word, regex, case-sensitive and loose matching to keyword filters, with per-filter toggles and bulk editing. |
+| Label AI pictures | Sync Up + Unified | false | Check image patterns locally. Online checks require separate configuration. |
 | Let Android say what was copied | Sync Up | true | Drops Sync's own message after copying something on Android 13 and later, which show their own. |
 | Lists of painted and tagged users | Sync Up | true | Adds pages to the Comments settings listing the users you have painted and tagged, where each can be searched for, changed, or removed. |
 | Load full-size ImgBB pictures | Sync Up | true | Requests the full-size ImgBB image instead of its blurry thumbnail. |
