@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.http.posts;
 
+import app.mix.extension.syncforreddit.web.RedditWeb;
 import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -59,7 +60,7 @@ public class CrosspostGalleriesPatch extends PatchedditInterceptor {
     protected Response doIntercept(@NonNull Chain chain) throws IOException {
         if (!SyncUpSettings.flag("morphe_feature_crosspost_galleries", true)) return chain.proceed(chain.request());
         Request request = chain.request();
-        if (!request.url().host().endsWith("reddit.com")) {
+        if (!RedditWeb.isRedditHost(request.url().host())) {
             return chain.proceed(request);
         }
 

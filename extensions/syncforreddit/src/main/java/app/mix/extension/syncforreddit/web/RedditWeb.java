@@ -15,6 +15,11 @@ public final class RedditWeb {
     static final String LOGIN_URL = WWW_BASE + "/login";
     static final String LOGIN_PAGE_URL = LOGIN_URL + "/";
 
+    /** Match an actual Reddit domain label boundary. */
+    public static boolean isRedditHost(String host) {
+        return host != null && ("reddit.com".equals(host) || host.endsWith(".reddit.com"));
+    }
+
     private RedditWeb() {
     }
 }

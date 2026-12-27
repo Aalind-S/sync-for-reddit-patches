@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.ui.banner;
 
+import app.mix.extension.syncforreddit.web.RedditWeb;
 import android.graphics.Bitmap;
 import android.view.Gravity;
 import android.view.View;
@@ -57,7 +58,7 @@ public class SubredditBannerPatch extends PatchedditInterceptor {
         HttpUrl url = request.url();
 
         // Borrowed off whatever Sync is asking, so a subreddit never asked about can be.
-        if (url.host().endsWith("reddit.com")) {
+        if (RedditWeb.isRedditHost(url.host())) {
             SubredditBanners.noticeCredentials(
                     request.header("Authorization"), request.header("User-Agent"));
         }

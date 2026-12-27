@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.ui.handoff;
 
+import app.mix.extension.syncforreddit.web.RedditWeb;
 import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.app.Activity;
 import android.app.Application;
@@ -199,7 +200,7 @@ public final class Handoff {
                 return absolute(commentsUrl);
             }
             Uri data = intent.getData();
-            if (data != null && data.getHost() != null && data.getHost().endsWith("reddit.com")) {
+            if (data != null && RedditWeb.isRedditHost(data.getHost())) {
                 return data.toString();
             }
         }

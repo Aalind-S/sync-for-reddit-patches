@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.ui.haptics;
 
+import app.mix.extension.syncforreddit.web.RedditWeb;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
@@ -41,7 +42,7 @@ public class HapticsInterceptor extends PatchedditInterceptor {
     protected Response doIntercept(@NonNull Chain chain) throws IOException {
         Request request = chain.request();
         if (!Haptics.on() || !"POST".equals(request.method())
-                || !request.url().host().endsWith("reddit.com")) {
+                || !RedditWeb.isRedditHost(request.url().host())) {
             return chain.proceed(request);
         }
         String path = request.url().encodedPath();

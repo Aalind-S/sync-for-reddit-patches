@@ -50,20 +50,41 @@ public final class HighlightsInterceptor implements Interceptor {
             JSONArray children = data == null ? null : data.optJSONArray("children");
             if (children == null) return Responses.replace(response, body);
             Map<String, JSONObject> posts = new LinkedHashMap<>();
+            Map<String, JSONObject> promoted = new LinkedHashMap<>();
             for (int i = 0; i < children.length(); i++) {
                 JSONObject child = children.optJSONObject(i);
                 JSONObject post = child == null ? null : child.optJSONObject("data");
-                if (post != null) posts.put(post.optString("id"), child);
+                if (post != null && "t3".equals(child.optString("kind"))) {
+                    posts.putIfAbsent(post.optString("id"), child);
+                }
             }
             JSONArray ordered = new JSONArray();
             for (String id : page.highlights) {
-                JSONObject child = posts.remove(id);
-                if (child == null) child = post(chain, request, id);
-                if (child == null) continue;
-                child.getJSONObject("data").put("stickied", true);
+                JSONObject child = posts.get(id);
+                if (child == null) {
+                    if (chain.call().isCanceled()) return Responses.replace(response, body);
+                    try {
+                        child = post(chain, request, id, subreddit);
+                    } catch (IOException | org.json.JSONException lookupFailed) {
+                        continue;
+                    }
+                }
+                JSONObject post = child == null ? null : child.optJSONObject("data");
+                if (post == null) continue;
+                post.put("stickied", true);
+                promoted.put(id, child);
                 ordered.put(child);
             }
-            for (JSONObject child : posts.values()) ordered.put(child);
+            if (promoted.isEmpty()) return Responses.replace(response, body);
+            for (int i = 0; i < children.length(); i++) {
+                Object child = children.opt(i);
+                // Preserve unfamiliar rows and native order. Move only the exact promoted object.
+                if (child instanceof JSONObject) {
+                    JSONObject post = ((JSONObject) child).optJSONObject("data");
+                    if (post != null && promoted.get(post.optString("id")) == child) continue;
+                }
+                ordered.put(child);
+            }
             data.put("children", ordered);
             return Responses.replace(response, listing.toString());
         } catch (Exception error) {
@@ -73,9 +94,13 @@ public final class HighlightsInterceptor implements Interceptor {
     }
 
     /** A highlight outside the feed's first page, read the way the post's own page reads it. */
-    private static JSONObject post(Chain chain, Request request, String id) throws Exception {
+    private static JSONObject post(Chain chain, Request request, String id, String subreddit)
+            throws IOException, org.json.JSONException {
         String thread = Responses.get(chain, request, "/comments/" + id + ".json", "limit=1");
-        return thread == null ? null : new JSONArray(thread).getJSONObject(0)
+        JSONObject child = thread == null ? null : new JSONArray(thread).getJSONObject(0)
                 .getJSONObject("data").getJSONArray("children").optJSONObject(0);
+        JSONObject data = child == null ? null : child.optJSONObject("data");
+        return data != null && "t3".equals(child.optString("kind")) && id.equals(data.optString("id"))
+                && subreddit.equalsIgnoreCase(data.optString("subreddit")) ? child : null;
     }
 }

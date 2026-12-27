@@ -64,15 +64,16 @@ public final class WebSessionHealth {
             WebViewTransport.Result check = restored ? WebViewTransport.fetch(
                     WebSessionIdentity.URL, "GET", null, null, null, ACCOUNT_CHECK_TIMEOUT_MS) : null;
             String restoredName = check != null && check.status == 200 ? WebSessionIdentity.name(check.body) : null;
+            if (!account.equalsIgnoreCase(WebCredentials.currentAccount())) return false;
             if (account.equalsIgnoreCase(restoredName)) {
                 WebSessionSettingsUi.verified(restoredName);
                 Log.i(TAG, "web-session maintenance completed after account switch");
                 return false;
             }
-            return !restored || check != null && rejected(check.status);
+            return !restored || WebSessionIdentity.rejected(check);
         }
-        if (hasCookie && result == null) {
-            Log.w(TAG, "web-session maintenance transport failed");
+        if (hasCookie && !WebSessionIdentity.rejected(result)) {
+            Log.w(TAG, "web-session maintenance could not verify the login");
             return false;
         }
         return true;
@@ -92,11 +93,7 @@ public final class WebSessionHealth {
             return false;
         }
         // A session that belongs to another name is left for that account's own switch to sort out.
-        return name == null && rejected(result.status);
-    }
-
-    private static boolean rejected(int status) {
-        return status == 200 || status == 401 || status == 403;
+        return name == null && WebSessionIdentity.rejected(result);
     }
 
     // A page load reissues token_v2, which lasts about a day, and lets Reddit reissue an aging login.

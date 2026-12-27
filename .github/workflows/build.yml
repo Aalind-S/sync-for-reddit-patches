@@ -22,13 +22,15 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
-      - name: Test WebView reply isolation on the JVM
+      - name: Check settings and patch dependencies
+        run: python3 tools/audit_integration.py
+      - name: Test web reply and host checks on the JVM
         run: |
           test_classes="$(mktemp -d)"
-          javac -d "$test_classes" \
-            extensions/syncforreddit/src/main/java/app/mix/extension/syncforreddit/web/WebFetchReply.java \
-            tests/jvm/WebFetchReplyTest.java
+          web_sources=extensions/syncforreddit/src/main/java/app/mix/extension/syncforreddit/web
+          javac -d "$test_classes" "$web_sources/WebFetchReply.java" "$web_sources/RedditWeb.java" tests/jvm/*.java
           java -cp "$test_classes" app.mix.extension.syncforreddit.web.WebFetchReplyTest
+          java -cp "$test_classes" app.mix.extension.syncforreddit.web.RedditHostTest
       - name: Build Android patch bundle
         env:
           GITHUB_TOKEN: ${{ github.token }}

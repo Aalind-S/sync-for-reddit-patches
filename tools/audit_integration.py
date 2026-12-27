@@ -1,8 +1,9 @@
 """Offline source checks for the integration branch. No Gradle, APK or network."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from graphlib import TopologicalSorter
 from pathlib import Path
 import re
+from xml.etree import ElementTree
 
 root = Path(__file__).resolve().parents[1]
 src = root / "patches/src/main/kotlin"
@@ -63,3 +64,28 @@ for name in sorted(catalog.keys() | names.keys()):
 for key, owners in sorted(uses.items()):
     if len(owners) > 1:
         print("Shared", key.split(".")[-1], *sorted(o.split(".")[-1] for o in owners))
+
+
+# Custom switches should exist only with the owning patch and should have a runtime reader.
+switch_keys = Counter(key for code in files.values() for key in
+                      re.findall(r'featureSwitch\(\s*"(morphe_feature_[a-z_]+)"', code))
+repeated = sorted(key for key, count in switch_keys.items() if count > 1)
+assert not repeated, f"Feature switches declared more than once: {repeated}"
+extension = root / "extensions/syncforreddit/src/main/java"
+runtime_keys = {key for f in extension.rglob("*.java") for key in
+                re.findall(r'\bflag\(\s*"(morphe_feature_[a-z_]+)"', f.read_text(encoding="utf-8"))}
+assert set(switch_keys) == runtime_keys, (
+    f"Feature switches without runtime readers: {sorted(set(switch_keys) - runtime_keys)}. "
+    f"Runtime keys without feature switches: {sorted(runtime_keys - set(switch_keys))}"
+)
+
+# Standalone settings pages must use one key per row. Intentional copies on other pages
+# share the active preferences and are checked page by page.
+screens = root / "patches/src/main/resources/reddit/sync/settings/xml"
+for screen in sorted(screens.glob("*.xml")):
+    preferences = ElementTree.parse(screen)
+    keys = Counter(row.attrib["{http://schemas.android.com/apk/res/android}key"]
+                   for row in preferences.iter()
+                   if "{http://schemas.android.com/apk/res/android}key" in row.attrib)
+    assert all(count == 1 for count in keys.values()), f"Duplicate preference key in {screen.name}"
+print(len(switch_keys), "feature switches have distinct declarations and matching runtime keys")

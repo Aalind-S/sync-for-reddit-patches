@@ -153,11 +153,9 @@ public final class WebSessionFallbackInterceptor implements Interceptor {
                     WebSessionSettingsUi.verified(restoredName);
                     return true;
                 }
-                if (!restored || check != null && (check.status == 200
-                        || check.status == 401 || check.status == 403)) WebLogin.refreshLater(appName);
+                if (!restored || WebSessionIdentity.rejected(check)) WebLogin.refreshLater(appName);
             }
-        } else if (webName == null && (!hasCookie || web != null && (web.status == 200
-                || web.status == 401 || web.status == 403))) {
+        } else if (webName == null && (!hasCookie || WebSessionIdentity.rejected(web))) {
             WebLogin.refreshLater(appName);
         }
         Log.w(TAG, "web session missing, expired, or belongs to another account");

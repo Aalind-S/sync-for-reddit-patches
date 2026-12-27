@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.http.instagram;
 
+import app.mix.extension.syncforreddit.web.RedditWeb;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
@@ -94,7 +95,7 @@ public class InstagramPatch extends PatchedditInterceptor {
         Request request = chain.request();
         HttpUrl url = request.url();
 
-        if (!url.host().endsWith("reddit.com")) {
+        if (!RedditWeb.isRedditHost(url.host())) {
             return chain.proceed(request);
         }
 
