@@ -12,7 +12,6 @@ import app.morphe.patches.util.requireExtensionMethods
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
@@ -251,18 +250,18 @@ val completeBackupsPatch = bytecodePatch(
                     known.remove(written)
                     if (instruction.opcode.setsWideRegister()) known.remove(written + 1)
 
-                    when (instruction) {
-                        is WideLiteralInstruction ->
-                            known[written] = Known.Number(instruction.wideLiteral)
-                        is NarrowLiteralInstruction ->
-                            known[written] = Known.Number(instruction.narrowLiteral.toLong())
-                        else -> instruction.getReference<StringReference>()?.let {
-                            if (instruction.opcode == Opcode.CONST_STRING ||
-                                instruction.opcode == Opcode.CONST_STRING_JUMBO
-                            ) {
+                    // Literal arithmetic also implements WideLiteralInstruction. Its embedded
+                    // operand is not the value written to the destination register.
+                    when (instruction.opcode) {
+                        Opcode.CONST_4, Opcode.CONST_16, Opcode.CONST, Opcode.CONST_HIGH16,
+                        Opcode.CONST_WIDE_16, Opcode.CONST_WIDE_32, Opcode.CONST_WIDE,
+                        Opcode.CONST_WIDE_HIGH16 ->
+                            known[written] = Known.Number((instruction as WideLiteralInstruction).wideLiteral)
+                        Opcode.CONST_STRING, Opcode.CONST_STRING_JUMBO ->
+                            instruction.getReference<StringReference>()?.let {
                                 known[written] = Known.Text(it.string)
                             }
-                        }
+                        else -> Unit
                     }
                 }
             }

@@ -72,7 +72,9 @@ public final class WebSessionFallbackInterceptor implements Interceptor {
         WebFallbackRule rule = WebFallbackRule.of(request, response);
         if (rule == null) return response;
         // The account check makes another call on this chain, which needs this reply finished.
-        response = buffered(response);
+        Response snapshot = buffered(response);
+        if (snapshot == null) return response;
+        response = snapshot;
         if (WebFallbackRule.isInboxListing(request)) return InboxRequests.fallback(chain, request, response);
         Response replayed;
         WebViewTransport.SESSION_LOCK.lock();
@@ -104,12 +106,21 @@ public final class WebSessionFallbackInterceptor implements Interceptor {
         return response;
     }
 
-    private static Response buffered(Response response) throws IOException {
+    private static Response buffered(Response response) {
+        final long limit = 4L * 1024 * 1024;
         okhttp3.ResponseBody body = response.body();
-        okhttp3.MediaType type = body == null ? null : body.contentType();
-        byte[] bytes = body == null ? new byte[0] : body.bytes();
-        response.close();
-        return response.newBuilder().body(okhttp3.ResponseBody.create(bytes, type)).build();
+        if (body == null || body.contentLength() > limit) return null;
+        // Peek first. An oversized or unreadable body should stay on the native path.
+        try (okhttp3.ResponseBody copy = response.peekBody(limit + 1)) {
+            byte[] bytes = copy.bytes();
+            if (bytes.length > limit) return null;
+            Response snapshot = response.newBuilder()
+                    .body(okhttp3.ResponseBody.create(bytes, body.contentType())).build();
+            response.close();
+            return snapshot;
+        } catch (IOException error) {
+            return null;
+        }
     }
 
     private static boolean sameAccount(WebSessionPreparation.Caller caller, Request request) throws IOException {

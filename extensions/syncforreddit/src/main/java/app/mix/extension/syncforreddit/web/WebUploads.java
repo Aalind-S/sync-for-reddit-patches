@@ -6,6 +6,7 @@
  */
 package app.mix.extension.syncforreddit.web;
 
+import android.os.SystemClock;
 import android.webkit.CookieManager;
 import android.webkit.WebSettings;
 
@@ -122,12 +123,17 @@ public final class WebUploads {
         // Replies post to the thread's route and name the parent comment and its depth.
         if (parent.startsWith("t1_")) {
             int depth = 1;
-            JSONObject comment = thing(parent);
-            while (comment.optString("parent_id").startsWith("t1_")) {
-                if (++depth > 100) throw new IOException("Reply chain too deep");
-                comment = thing(comment.optString("parent_id"));
-            }
+            long deadline = SystemClock.elapsedRealtime() + TIMEOUT_MS;
+            JSONObject comment = ancestor(owner, parent, deadline);
             post = comment.optString("link_id");
+            String next = comment.optString("parent_id");
+            while (next.startsWith("t1_")) {
+                if (++depth > 100) throw new IOException("Reply chain too deep");
+                comment = ancestor(owner, next, deadline);
+                if (!post.equals(comment.optString("link_id"))) throw new IOException("Reply chain changed threads");
+                next = comment.optString("parent_id");
+            }
+            if (!post.equals(next)) throw new IOException("Reply chain has no matching post");
             form = "parentId=" + encode(parent) + "&commentDepth=" + depth + "&";
         }
         if (!post.matches("t3_[a-zA-Z0-9]+") || !owner.equalsIgnoreCase(WebCredentials.currentAccount())) throw new IOException("Invalid thread or account changed");
@@ -148,8 +154,9 @@ public final class WebUploads {
         connection.setRequestProperty("Cookie", CookieManager.getInstance().getCookie(RedditWeb.WWW_BASE));
         String id = submitComment(connection, form.getBytes(StandardCharsets.UTF_8));
         try {
-            JSONObject created = thing(id);
-            return id.equals(created.optString("name")) ? created : null;
+            JSONObject created = owner.equalsIgnoreCase(WebCredentials.currentAccount())
+                    ? thing(id, TIMEOUT_MS) : null;
+            return created != null && owner.equalsIgnoreCase(WebCredentials.currentAccount()) ? created : null;
         } catch (IOException error) {
             return null;
         }
@@ -183,9 +190,10 @@ public final class WebUploads {
     }
 
     /** Whether the community lists video among its comment media; unknown settings are left to Reddit. */
-    public static boolean allowsVideoComments(String subreddit) {
-        WebViewTransport.Result about = WebViewTransport.fetch(RedditWeb.OAUTH_BASE + "/r/" + subreddit
-                + "/about.json?raw_json=1", "GET", null, null, null, TIMEOUT_MS);
+    public static boolean allowsVideoComments(String owner, String subreddit) {
+        if (subreddit == null || !subreddit.matches("[A-Za-z0-9_]{1,21}")) return true;
+        WebViewTransport.Result about = WebViewTransport.jsonForAccount(owner,
+                RedditWeb.OAUTH_BASE + "/r/" + subreddit + "/about.json?raw_json=1", TIMEOUT_MS);
         if (about == null || about.status != 200) return true;
         try {
             JSONObject settings = new JSONObject(about.body).getJSONObject("data")
@@ -202,10 +210,17 @@ public final class WebUploads {
     }
 
     /** www.reddit.com refuses these reads for the WebView; the cookie session on the OAuth host answers them. */
-    private static JSONObject thing(String fullname) throws IOException {
+    private static JSONObject ancestor(String owner, String fullname, long deadline) throws IOException {
+        long remaining = deadline - SystemClock.elapsedRealtime();
+        if (remaining <= 0) throw new IOException("Reply lookup timed out");
+        if (!owner.equalsIgnoreCase(WebCredentials.currentAccount())) throw new IOException("The selected account changed");
+        return thing(fullname, remaining);
+    }
+
+    private static JSONObject thing(String fullname, long timeout) throws IOException {
         if (!fullname.matches("t1_[a-zA-Z0-9]+")) throw new IOException("Invalid parent comment");
         WebViewTransport.Result info = WebViewTransport.fetch(RedditWeb.OAUTH_BASE + "/api/info.json?raw_json=1&id="
-                + fullname, "GET", null, null, null, TIMEOUT_MS);
+                + fullname, "GET", null, null, null, timeout);
         if (info == null || info.status != 200) {
             throw new IOException("Reddit info HTTP " + (info == null ? 0 : info.status));
         }
@@ -235,6 +250,7 @@ public final class WebUploads {
             if (name == null) WebSessionHealth.suspect();
             throw new IOException("The web session does not match the selected account");
         }
+        if (!owner.equalsIgnoreCase(WebCredentials.currentAccount())) throw new IOException("The selected account changed");
         String csrf = cookie("csrf_token");
         if (csrf == null) throw new IOException("The web session has no CSRF token");
         return csrf;

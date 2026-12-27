@@ -1,5 +1,23 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.settings
 
+import app.morphe.patcher.PackageMetadata
+import app.morphe.patcher.patch.packageMetadata
+
+/** Morphe exposes the same metadata object throughout one APK run, with a new one for the next. */
+internal class SettingsRun<T>(private val newState: () -> T) {
+    private var owner: PackageMetadata? = null
+    private var value: T = newState()
+
+    fun current(): T {
+        val currentOwner = packageMetadata
+        if (owner !== currentOwner) {
+            owner = currentOwner
+            value = newState()
+        }
+        return value
+    }
+}
+
 /**
  * What each patch wants gathered onto the Sync Up screen, and under what name.
  *
@@ -109,11 +127,18 @@ internal object GatheredSettings {
         val section: String,
     )
 
-    private val groups = linkedMapOf<String, Group>()
+    private class Registry {
+        val groups = linkedMapOf<String, Group>()
+        val pages = linkedMapOf<String, Page>()
+        val never = linkedSetOf<String>()
+        val searchable = linkedMapOf<String, Searchable>()
+    }
 
-    private val pages = linkedMapOf<String, Page>()
-
-    private val never = linkedSetOf<String>()
+    private val registry = SettingsRun(::Registry)
+    private val groups get() = registry.current().groups
+    private val pages get() = registry.current().pages
+    private val never get() = registry.current().never
+    private val searchable get() = registry.current().searchable
 
     /** Declares a group. Called from the execute block of the patch that adds its rows. */
     fun gather(
@@ -218,8 +243,6 @@ internal object GatheredSettings {
         val icon: String,
         val reference: String,
     )
-
-    private val searchable = linkedMapOf<String, Searchable>()
 
     /**
      * Asks for this screen to be searched as well as Sync's own twenty-five.

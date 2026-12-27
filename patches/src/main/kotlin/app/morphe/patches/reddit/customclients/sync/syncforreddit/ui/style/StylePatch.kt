@@ -2,6 +2,7 @@ package app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.style
 
 import app.mix.patches.reddit.sync.shared.enableSyncHook
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.fabAppearanceHook
+import app.morphe.patches.reddit.customclients.sync.syncforreddit.settings.SettingsRun
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
@@ -76,7 +77,8 @@ internal object Styles {
         val icon: String = "@drawable/$ICON",
     )
 
-    private val styles = linkedMapOf<String, Style>()
+    private val stylesForRun = SettingsRun { linkedMapOf<String, Style>() }
+    private val styles get() = stylesForRun.current()
 
     fun add(style: Style) {
         styles[style.value] = style

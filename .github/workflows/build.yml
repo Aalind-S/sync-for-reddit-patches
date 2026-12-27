@@ -22,6 +22,13 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
+      - name: Test WebView reply isolation on the JVM
+        run: |
+          test_classes="$(mktemp -d)"
+          javac -d "$test_classes" \
+            extensions/syncforreddit/src/main/java/app/mix/extension/syncforreddit/web/WebFetchReply.java \
+            tests/jvm/WebFetchReplyTest.java
+          java -cp "$test_classes" app.mix.extension.syncforreddit.web.WebFetchReplyTest
       - name: Build Android patch bundle
         env:
           GITHUB_TOKEN: ${{ github.token }}

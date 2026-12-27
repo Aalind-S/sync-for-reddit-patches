@@ -34,9 +34,27 @@ public final class MediaUploads {
     private static final String ACCOUNT_CHANGED = "The selected account changed during upload.";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
-    private static volatile WeakReference<View> composeView = new WeakReference<>(null);
-    private static volatile String composeSubreddit;
-    private static volatile boolean composeEditing;
+    private static volatile Editor compose;
+    private static volatile Editor pickerOwner;
+
+    private static final class Editor {
+        final WeakReference<View> root;
+        final String subreddit;
+        final String account;
+        final boolean editing;
+
+        Editor(View root, String subreddit, String account, boolean editing) {
+            this.root = new WeakReference<>(root);
+            this.subreddit = subreddit;
+            this.account = account;
+            this.editing = editing;
+        }
+
+        boolean acceptsVideo(View view) {
+            return view != null && view.isAttachedToWindow() && subreddit != null
+                    && account != null && !editing && RedditMediaUpload.sameAccount(account);
+        }
+    }
 
     public static boolean isPatchIncluded() {
         return false; // Patched only when the video option is selected.
@@ -64,27 +82,30 @@ public final class MediaUploads {
             if (failed != null) failed.onErrorResponse(new VolleyError("MP4 uploads are off in Morphe Settings"));
             return true;
         }
-        // An editor can close while the picker is open. Never pass its video to Imgur.
-        if (!commentEditor() || composeEditing || !"video/mp4".equals(type)) {
-            if (failed != null) failed.onErrorResponse(new VolleyError("Select an MP4 in a new comment"));
+        Editor pickedFor = pickerOwner;
+        pickerOwner = null;
+        View editor = pickedFor == null ? null : pickedFor.root.get();
+        // The result belongs to the editor which opened the picker.
+        if (pickedFor == null || pickedFor != compose || !pickedFor.acceptsVideo(editor)
+                || !"video/mp4".equals(type)) {
+            if (failed != null) failed.onErrorResponse(new VolleyError("Select an MP4 in the current new comment"));
             return true;
         }
-        String account = CurrentAccount.name();
-        String subreddit = composeSubreddit;
-        View editor = composeView.get();
-        String draft = editor == null ? null : editorText(editor);
+        String account = pickedFor.account;
+        String subreddit = pickedFor.subreddit;
+        String draft = editorText(editor);
         Context application = context.getApplicationContext();
         EXECUTOR.execute(() -> {
             try {
                 if (!enabled()) throw new IllegalStateException("MP4 uploads are off in Morphe Settings");
                 if (!RedditMediaUpload.sameAccount(account)) throw new IllegalStateException(ACCOUNT_CHANGED);
-                if (draft == null || draft.contains(RedditMediaUpload.PREFIX)
-                        || draft.contains(app.morphe.extension.syncforreddit.api.RedditUploads.BUCKET))
+                if (!acceptsAttachment(draft))
                     throw new IllegalStateException(COMMENT_MEDIA_LIMIT);
-                if (!WebUploads.allowsVideoComments(subreddit)) throw new IllegalStateException(VIDEO_NOT_ALLOWED);
+                if (!WebUploads.allowsVideoComments(account, subreddit)) throw new IllegalStateException(VIDEO_NOT_ALLOWED);
                 String marker = RedditMediaUpload.uploadWebVideo(application, uri, account);
                 MAIN.post(() -> {
-                    if (enabled() && editor == composeView.get() && commentEditor() && RedditMediaUpload.sameAccount(account)) {
+                    if (enabled() && pickedFor == compose && pickedFor.acceptsVideo(editor)
+                            && acceptsAttachment(editorText(editor))) {
                         done.onResponse(marker);
                     } else if (failed != null) {
                         failed.onErrorResponse(new VolleyError(ACCOUNT_CHANGED));
@@ -98,6 +119,11 @@ public final class MediaUploads {
         return true;
     }
 
+    private static boolean acceptsAttachment(String draft) {
+        return draft != null && !draft.contains(RedditMediaUpload.PREFIX)
+                && !draft.contains(app.morphe.extension.syncforreddit.api.RedditUploads.BUCKET);
+    }
+
     private static String editorText(View editor) {
         int id = editor.getResources().getIdentifier("editor_input", "id", editor.getContext().getPackageName());
         View input = editor.findViewById(id);
@@ -106,8 +132,6 @@ public final class MediaUploads {
 
     /** Records the comment or message editor Sync just opened; {@code thing} is null for messages. */
     public static void composing(View root, Object thing, boolean editing, String subredditGetter) {
-        composeView = new WeakReference<>(root);
-        composeEditing = editing;
         String subreddit = null;
         if (thing != null) {
             try {
@@ -116,18 +140,17 @@ public final class MediaUploads {
                 Log.w(TAG, "editor community unavailable: " + error.getClass().getSimpleName());
             }
         }
-        composeSubreddit = subreddit;
+        compose = new Editor(root, subreddit, CurrentAccount.name(), editing);
     }
+
     public static void editorPicker(Intent intent, boolean systemPicker) {
-        if (!enabled() || !commentEditor() || composeEditing) return;
+        pickerOwner = null;
+        Editor current = compose;
+        if (!enabled() || current == null || !current.acceptsVideo(current.root.get())) return;
+        pickerOwner = current;
         // An image-only top-level type overrides EXTRA_MIME_TYPES on many pickers.
         intent.setDataAndType(intent.getData(), systemPicker ? null : "*/*");
         intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/mp4"});
-    }
-
-    private static boolean commentEditor() {
-        View view = composeView.get();
-        return view != null && view.isAttachedToWindow() && composeSubreddit != null;
     }
 
 }

@@ -20,8 +20,7 @@ import android.webkit.WebViewClient;
 
 import org.json.JSONObject;
 
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
+import java.util.Locale;
 import java.util.concurrent.locks.ReentrantLock;
 
 import app.morphe.extension.shared.Utils;
@@ -70,21 +69,37 @@ public final class WebViewTransport {
             """;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final Object LOCK = new Object();
     static final ReentrantLock SESSION_LOCK = new ReentrantLock();
 
     private static WebView view;
-    private static volatile CountDownLatch latch;
-    private static volatile long generation;
-    private static volatile String response;
-    private static volatile String documentHost;
-    private static volatile String pendingUrl;
-    private static String pendingMethod;
-    private static String pendingBody;
-    private static String pendingType;
-    private static String pendingAuth;
-    private static String pendingAccept;
+    // SESSION_LOCK serializes requests. UI work and callbacks use the request they were given.
+    private static volatile Pending active;
+    private static long nextTicket;
+    private static String documentHost;
 
+    private static final class Pending {
+        final WebFetchReply reply;
+        final String url;
+        final String host;
+        final String method;
+        final String body;
+        final String contentType;
+        final String authorization;
+        final String accept;
+        boolean started; // Main thread only.
+
+        Pending(long ticket, String url, String host, String method, String body,
+                String contentType, String authorization, String accept) {
+            this.reply = new WebFetchReply(ticket);
+            this.url = url;
+            this.host = host;
+            this.method = method;
+            this.body = body;
+            this.contentType = contentType;
+            this.authorization = authorization;
+            this.accept = accept;
+        }
+    }
 
     public static final class Result {
         public final int status;
@@ -108,6 +123,7 @@ public final class WebViewTransport {
      * token's scopes. Null without a session for that account.
      */
     public static String accountBearer() {
+        if (Looper.myLooper() == Looper.getMainLooper()) return null;
         SESSION_LOCK.lock();
         try {
             String account = WebCredentials.currentAccount();
@@ -145,6 +161,7 @@ public final class WebViewTransport {
     }
 
     static String accountCookies(String url) {
+        if (Looper.myLooper() == Looper.getMainLooper()) return null;
         SESSION_LOCK.lock();
         try {
             String account = WebCredentials.currentAccount();
@@ -174,11 +191,20 @@ public final class WebViewTransport {
 
     /** Refuse queued page loads if Sync has switched accounts while waiting. */
     public static Result pageForAccount(String account, String url, long timeoutMs) {
+        return getForAccount(account, url, HTML, timeoutMs);
+    }
+
+    static Result jsonForAccount(String account, String url, long timeoutMs) {
+        return getForAccount(account, url, JSON, timeoutMs);
+    }
+
+    private static Result getForAccount(String account, String url, String accept, long timeoutMs) {
+        if (Looper.myLooper() == Looper.getMainLooper()) return null;
         SESSION_LOCK.lock();
         try {
             if (account == null || !account.equalsIgnoreCase(WebCredentials.currentAccount())
                     || !WebSessions.activate(account) || !hasSession()) return null;
-            Result result = fetchLocked(url, "GET", null, null, null, HTML, timeoutMs);
+            Result result = fetchLocked(url, "GET", null, null, null, accept, timeoutMs);
             return account.equalsIgnoreCase(WebCredentials.currentAccount()) ? result : null;
         } finally {
             SESSION_LOCK.unlock();
@@ -193,6 +219,7 @@ public final class WebViewTransport {
 
     private static Result fetch(String url, String method, String body, String contentType,
             String authorization, String accept, long timeoutMs) {
+        if (Looper.myLooper() == Looper.getMainLooper()) return null;
         SESSION_LOCK.lock();
         try {
             if (!hasSession()) return null;
@@ -205,48 +232,44 @@ public final class WebViewTransport {
 
     private static Result fetchLocked(String url, String method, String body, String contentType,
             String authorization, String accept, long timeoutMs) {
-        synchronized (LOCK) {
-            final CountDownLatch done = new CountDownLatch(1);
-            ++generation;
-            latch = done;
-            response = null;
-            pendingUrl = url;
-            pendingMethod = method;
-            pendingBody = body;
-            pendingType = contentType;
-            pendingAuth = authorization;
-            pendingAccept = accept;
+        String host = redditHost(Uri.parse(url));
+        if (host == null) return null;
+        Pending request = new Pending(++nextTicket, url, host, method, body, contentType, authorization, accept);
+        active = request;
+        try {
             MAIN.post(() -> {
+                if (active != request) return;
                 try {
                     ensureView();
-                    String host = Uri.parse(url).getHost();
-                    if (host != null && host.equals(documentHost)) {
-                        runFetch();
+                    if (host.equals(documentHost)) {
+                        runFetch(request);
                     } else {
                         documentHost = null;
-                        view.loadUrl(RedditWeb.OAUTH_HOST.equals(host)
-                                ? OAUTH_DOC : WEB_DOC);
+                        view.loadUrl(RedditWeb.OAUTH_HOST.equals(host) ? OAUTH_DOC : WEB_DOC);
                     }
                 } catch (RuntimeException error) {
                     Log.w(TAG, "transport failed to start: " + error.getClass().getSimpleName());
-                    done.countDown();
+                    request.reply.deliver(request.reply.ticket, null);
                 }
             });
-            try {
-                if (!done.await(timeoutMs, TimeUnit.MILLISECONDS)) {
-                    Log.w(TAG, "transport timed out for " + Uri.parse(url).getEncodedPath());
-                    return null;
-                }
-            } catch (InterruptedException error) {
-                Thread.currentThread().interrupt();
+            if (!request.reply.await(timeoutMs)) {
+                Log.w(TAG, "transport timed out for " + Uri.parse(url).getEncodedPath());
                 return null;
-            } finally {
-                ++generation;
-                latch = null;
-                pendingUrl = null;
             }
-            return parse(response);
+            return parse(request.reply.response());
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            return null;
+        } finally {
+            active = null;
         }
+    }
+
+    private static String redditHost(Uri uri) {
+        String host = uri == null ? null : uri.getHost();
+        if (uri == null || !"https".equals(uri.getScheme()) || uri.getUserInfo() != null
+                || (uri.getPort() != -1 && uri.getPort() != 443)) return null;
+        return RedditWeb.OAUTH_HOST.equals(host) || RedditWeb.WWW_HOST.equals(host) ? host : null;
     }
 
     private static Result parse(String raw) {
@@ -262,20 +285,16 @@ public final class WebViewTransport {
         }
     }
 
-    private static void runFetch() {
-        String url = pendingUrl;
-        String method = pendingMethod;
-        String body = pendingBody;
-        String contentType = pendingType;
-        String authorization = pendingAuth;
-        pendingUrl = null;
-        long ticket = generation;
-        view.evaluateJavascript(String.format(FETCH_JS,
-                JSONObject.quote(contentType == null ? FORM_CONTENT_TYPE : contentType),
-                JSONObject.quote(pendingAccept),
-                authorization == null ? "null" : JSONObject.quote(authorization),
-                JSONObject.quote(url), JSONObject.quote(method),
-                body == null ? "null" : JSONObject.quote(body), ticket, ticket, ticket), null);
+    private static void runFetch(Pending request) {
+        if (active != request || request.started) return;
+        request.started = true;
+        long ticket = request.reply.ticket;
+        view.evaluateJavascript(String.format(Locale.ROOT, FETCH_JS,
+                JSONObject.quote(request.contentType == null ? FORM_CONTENT_TYPE : request.contentType),
+                JSONObject.quote(request.accept),
+                request.authorization == null ? "null" : JSONObject.quote(request.authorization),
+                JSONObject.quote(request.url), JSONObject.quote(request.method),
+                request.body == null ? "null" : JSONObject.quote(request.body), ticket, ticket, ticket), null);
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -291,21 +310,26 @@ public final class WebViewTransport {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
-                Uri uri = request.getUrl();
-                String host = uri == null ? null : uri.getHost();
-                return !"https".equals(uri.getScheme()) || host == null
-                        || !(host.equals(RedditWeb.OAUTH_HOST) || host.equals(RedditWeb.WWW_HOST));
+                return redditHost(request.getUrl()) == null;
+            }
+
+            @Override
+            public void onPageStarted(WebView v, String url, android.graphics.Bitmap favicon) {
+                documentHost = null;
             }
 
             @Override
             public void onPageFinished(WebView v, String url) {
-                Uri uri = Uri.parse(url);
-                String host = uri.getHost();
-                documentHost = "https".equals(uri.getScheme()) && (RedditWeb.OAUTH_HOST.equals(host)
-                        || RedditWeb.WWW_HOST.equals(host)) ? host : null;
-                if (pendingUrl != null) {
-                    if (documentHost != null && documentHost.equals(Uri.parse(pendingUrl).getHost()))
-                        runFetch();
+                String currentUrl = v.getUrl();
+                if (!url.equals(currentUrl)) return;
+                documentHost = redditHost(Uri.parse(url));
+                Pending request = active;
+                if (request != null && request.host.equals(documentHost)) {
+                    try {
+                        runFetch(request);
+                    } catch (RuntimeException error) {
+                        request.reply.deliver(request.reply.ticket, null);
+                    }
                 }
             }
         });
@@ -315,11 +339,8 @@ public final class WebViewTransport {
     }
 
     private static void deliver(long ticket, String raw) {
-        if (ticket != generation || latch == null) return;
-        response = raw;
-        CountDownLatch done = latch;
-        latch = null;
-        done.countDown();
+        Pending request = active;
+        if (request != null) request.reply.deliver(ticket, raw);
     }
 
     private static final class Bridge {

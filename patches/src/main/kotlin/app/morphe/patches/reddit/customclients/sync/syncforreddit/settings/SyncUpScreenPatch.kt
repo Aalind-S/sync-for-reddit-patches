@@ -2,6 +2,7 @@ package app.morphe.patches.reddit.customclients.sync.syncforreddit.settings
 
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.decode
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patches.reddit.customclients.sync.SyncForRedditCompatible
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.extension.sharedExtensionPatch
@@ -121,6 +122,7 @@ internal val syncUpSettingsPatch = resourcePatch(
         // the page instead of listing them away from everything they govern.
         val beforeThePage = linkedMapOf<String, MutableList<Element>>()
         val found = mutableSetOf<String>()
+        val copied = mutableSetOf<String>()
 
         // **Every settings resource there is, rather than a list of them.** A hand-written
         // list is the same drift this screen exists to avoid, one level up: it had `cat_links`
@@ -128,7 +130,10 @@ internal val syncUpSettingsPatch = resourcePatch(
         // where the alerts are — so those rows were simply absent and nothing said so.
         val ours = GatheredSettings.ourPages()
         val theirOwn = ours.flatMap { it.files }.toSet()
-        val toRead = sequenceOf("res/xml", "res/xml-v26", "res/xml-v31")
+        val directories = listOf("res/xml", "res/xml-v26", "res/xml-v31")
+        // On-demand decoding leaves the workspace listing incomplete until resources are decoded.
+        decode(*directories.map { "$it/*.xml" }.toTypedArray())
+        val toRead = directories.asSequence()
             .flatMap { directory ->
                 get(directory).listFiles().orEmpty().asSequence()
                     .filter { it.isFile && it.name.endsWith(".xml") }
@@ -166,7 +171,8 @@ internal val syncUpSettingsPatch = resourcePatch(
                             page.ours.any { key.startsWith(it) }
                         }
                         if (home != null) {
-                            beforeThePage.getOrPut(home.title) { mutableListOf() } += row
+                            if (copied.add(key)) beforeThePage.getOrPut(home.title) { mutableListOf() } += row
+                            if (key in wanted) found += key
                             return@filter false
                         }
                         // **Whether it is hidden is not asked.** This bundle writes several of
@@ -178,6 +184,7 @@ internal val syncUpSettingsPatch = resourcePatch(
                     .forEach { row ->
                         val key = row.getAttribute(KEY)
                         found += key
+                        if (!copied.add(key)) return@forEach
                         val leading = whatLeads[key]
                         if (leading != null) {
                             leads.getOrPut(leading) { mutableListOf() } += row
@@ -234,7 +241,8 @@ internal val syncUpSettingsPatch = resourcePatch(
             val its = (leads[group.title].orEmpty() + rows[group.title].orEmpty())
                 .ifEmpty { return@forEach }
             val asScreen = group.asScreen ?: (its.size > GatheredSettings.ENOUGH_FOR_A_SCREEN)
-            if (!asScreen) {
+            // Additional groups can still be displayed when all native fragment slots are used.
+            if (!asScreen || titles.size >= MOST_GROUPS) {
                 inlineByName[group.title] =
                     categoryOf(group.title, its.joinToString("\n") { asWritten(it) })
                 return@forEach
@@ -267,14 +275,6 @@ internal val syncUpSettingsPatch = resourcePatch(
                         "\n    android:summary=\"${escaped(group.summary)}\"") +
                     (if (icon == null) "" else "\n    app:custom_icon=\"$icon\"") +
                     "\n    $LEADS_TO=\"@integer/${SCREEN_ID}_GROUP_$which\" />\n",
-            )
-        }
-
-        // There are only so many screens to be a group, and the patch is held to it rather
-        // than writing one the extension cannot open.
-        if (titles.size > MOST_GROUPS) {
-            throw PatchException(
-                "More settings groups (${titles.size}) than there are screens to hold them",
             )
         }
 
