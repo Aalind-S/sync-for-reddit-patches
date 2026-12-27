@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.requests.PatchedditInterceptor;
@@ -92,6 +93,37 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
                     return size() > CURSORS_HELD;
                 }
             };
+
+    // Adapted from TheLastWallaby's request-construction ownership check.
+    // Keep the scope for intermediate cached responses as well as the final response;
+    // the weak request key disappears when Volley releases the request.
+    private static final Map<Object, String> requestScopes = new WeakHashMap<>();
+
+    public static void captureRequest(Object request, String url) {
+        try {
+            HttpUrl parsed = url == null ? null : HttpUrl.parse(url);
+            Tab tab = parsed == null ? null : tabOf(parsed);
+            if (request != null && tab != null) {
+                synchronized (requestScopes) {
+                    requestScopes.put(request, tab.scope);
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // An unrecognized request must retain Sync's normal handling.
+        }
+    }
+
+    public static boolean staleRequest(Object request) {
+        try {
+            String scope;
+            synchronized (requestScopes) {
+                scope = requestScopes.get(request);
+            }
+            return scope != null && !scope.equals(HiddenPosts.accountScope());
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
+    }
 
     @Override
     public boolean isPatchIncluded() {
