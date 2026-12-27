@@ -125,6 +125,10 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
         }
     }
 
+    private static boolean archiveAllowed(Tab tab) {
+        return !HiddenPosts.manualOnly() || (tab.current() && HiddenPosts.askedAbout(tab.author));
+    }
+
     @Override
     public boolean isPatchIncluded() {
         // Overridden by patch.
@@ -140,14 +144,13 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
             return chain.proceed(request);
         }
 
-        if (HiddenPosts.manualOnly() && (!HiddenPosts.askedAbout(tab.author) || !tab.current())) {
-            return chain.proceed(request);
-        }
+        if (!archiveAllowed(tab)) return chain.proceed(request);
         Response response = chain.proceed(request);
         if (!tab.current()) {
             response.close();
             throw new IOException("Profile account changed");
         }
+        if (!archiveAllowed(tab)) return response;
 
         // A profile can be hidden in more than one way and Reddit does not answer them alike:
         // one comes back as a listing with nothing in it, another is refused outright. Both mean
@@ -185,7 +188,7 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
             long before = held == null ? startOf(tab, requestedAfter) : held.before;
             ArchivePage page = fetch(tab, before, held == null ? 0 : held.unavailable);
             JSONArray archived = page.entries;
-            if (!tab.current() || chain.call().isCanceled() || Thread.currentThread().isInterrupted())
+            if (!tab.current() || !archiveAllowed(tab) || chain.call().isCanceled() || Thread.currentThread().isInterrupted())
                 return rebuilt(response, request, contentType, original);
             if (page.unavailable != 0) HiddenPosts.partialHistory(tab.author);
             if (archived.length() == 0) {
@@ -214,7 +217,7 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
                     listing(tab, page));
         } catch (JSONException | IOException ex) {
             Logger.printInfo(() -> "Archive profile request failed for " + tab.author, ex);
-            if (!tab.current() || chain.call().isCanceled() || Thread.currentThread().isInterrupted()) {
+            if (!tab.current() || !archiveAllowed(tab) || chain.call().isCanceled() || Thread.currentThread().isInterrupted()) {
                 return rebuilt(response, request, contentType, original);
             }
             String after = request.url().queryParameter("after");
@@ -320,7 +323,7 @@ public class ArchivedProfilePatch extends PatchedditInterceptor {
                     Logger.printInfo(() -> "hidden: later archive page failed: " + failure);
                     break;
                 }
-                if (!tab.current() || chain.call().isCanceled() || Thread.currentThread().isInterrupted())
+                if (!tab.current() || !archiveAllowed(tab) || chain.call().isCanceled() || Thread.currentThread().isInterrupted())
                     return rebuilt(response, request, contentType, original);
                 unavailable = archivePage.unavailable;
                 JSONArray archived = archivePage.entries;

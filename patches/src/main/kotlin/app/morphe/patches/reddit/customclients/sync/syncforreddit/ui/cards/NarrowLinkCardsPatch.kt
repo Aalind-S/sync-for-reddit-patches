@@ -1,5 +1,6 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.cards
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.PatchException
@@ -21,6 +22,10 @@ val narrowLinkCardsPatch = bytecodePatch(
     description = "Places the image above the title on link cards in multi-column feeds.",
     default = true,
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_stack_link_cards", "feed", "Stack pictures above titles in columns",
+        "Use the stacked layout for link cards in multi-column feeds. Reopen the feed to apply.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     category("4. Feed")
 

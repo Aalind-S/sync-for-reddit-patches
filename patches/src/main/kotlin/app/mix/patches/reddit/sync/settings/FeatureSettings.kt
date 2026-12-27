@@ -22,7 +22,13 @@ private val featureSettingsPage = resourcePatch {
 }
 
 /** Each selectable patch declares its own control. */
-internal fun featureSwitch(key: String, group: String, title: String, summary: String) = resourcePatch {
+internal fun featureSwitch(
+    key: String,
+    group: String,
+    title: String,
+    summary: String,
+    initialValue: () -> Boolean = { true },
+) = resourcePatch {
     dependsOn(featureSettingsPage)
     execute {
         document("res/xml/morphe_features.xml").use { document ->
@@ -45,7 +51,7 @@ internal fun featureSwitch(key: String, group: String, title: String, summary: S
                 setAttribute("android:key", key)
                 setAttribute("android:title", title)
                 setAttribute("android:summary", summary)
-                setAttribute("android:defaultValue", "true")
+                setAttribute("android:defaultValue", initialValue().toString())
             })
         }
         ExtrasPage.FEATURES.register()

@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.ui.cards;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -72,7 +73,7 @@ public final class NarrowLinkCards {
      */
     public static void over(View root, int viewMode) {
         try {
-            if (!isPatchIncluded() || root == null) {
+            if (!isPatchIncluded() || root == null || !SyncUpSettings.flag("morphe_feature_stack_link_cards", true)) {
                 return;
             }
 

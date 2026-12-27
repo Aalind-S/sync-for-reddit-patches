@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.http.imgur;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
@@ -65,7 +66,7 @@ public class RecoverThumbnailsPatch extends PatchedditInterceptor {
     public static void rememberThumbnails(@Nullable String thumbnail, @Nullable String preview,
                                           @Nullable String link) {
         try {
-            if (link == null || link.isEmpty()) {
+            if (!enabled() || link == null || link.isEmpty()) {
                 return;
             }
             remember(thumbnail, link);
@@ -73,6 +74,10 @@ public class RecoverThumbnailsPatch extends PatchedditInterceptor {
         } catch (Exception ex) {
             Logger.printInfo(() -> "Could not record the thumbnail for " + link, ex);
         }
+    }
+
+    private static boolean enabled() {
+        return SyncUpSettings.flag("morphe_feature_archive_thumbnails", true);
     }
 
     private static void remember(@Nullable String url, String link) {
@@ -103,7 +108,7 @@ public class RecoverThumbnailsPatch extends PatchedditInterceptor {
         Request request = chain.request();
         Response response = chain.proceed(request);
 
-        if (response.code() != HttpURLConnection.HTTP_NOT_FOUND) {
+        if (!enabled() || response.code() != HttpURLConnection.HTTP_NOT_FOUND) {
             return response;
         }
 

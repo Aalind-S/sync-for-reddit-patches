@@ -1,6 +1,7 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.profile
 
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.SELECTION_OPTION_CLASS
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
@@ -125,8 +126,7 @@ internal val hiddenPostsChipPatch = resourcePatch(
 val hiddenPostsPatch = bytecodePatch(
     name = "Show posts hidden from a profile",
     description = "Adds a chip to a profile that fills in the posts and comments its author " +
-            "has taken off it, from Project Arctic Shift. Nothing is asked of the archive " +
-            "until the chip is tapped.",
+            "has taken off it, from Project Arctic Shift. Manual archive history requires a tap before archive requests.",
     default = true,
 ) {
     dependsOn(app.unified.credits.attributionPatch)
@@ -147,6 +147,11 @@ val hiddenPostsPatch = bytecodePatch(
         "Only contact Arctic Shift for profile history after tapping Show hidden posts.",
     )
 
+    dependsOn(featureSwitch(
+        "morphe_feature_manual_archive", "feed", "Manual archive profile history",
+        "Ask Arctic Shift for profile history only after you tap Show hidden posts. Reopen the profile after changing this.",
+    ) { manualOnly.value == true })
+
     execute {
         requireExtensionMethods(
             "$EXTENSION_CLASS_DESCRIPTOR->$WIRE_METHOD",
@@ -157,7 +162,7 @@ val hiddenPostsPatch = bytecodePatch(
         if (manualOnly.value == true) {
             Fingerprint(
                 definingClass = EXTENSION_CLASS_DESCRIPTOR,
-                name = "manualOnly",
+                name = "defaultManualOnly",
             ).method.returnEarly(true)
         }
         Fingerprint(

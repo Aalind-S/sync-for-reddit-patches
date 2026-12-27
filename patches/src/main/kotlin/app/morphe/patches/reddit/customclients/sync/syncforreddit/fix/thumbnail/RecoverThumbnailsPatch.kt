@@ -1,5 +1,6 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.fix.thumbnail
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
@@ -25,6 +26,10 @@ val recoverThumbnailsPatch = bytecodePatch(
             "been purged.",
     default = true
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_archive_thumbnails", "feed", "Recover missing thumbnails from the archive",
+        "Ask the Wayback Machine for a missing post thumbnail. Turn off to skip these archive requests.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     category("3. Archives")
 

@@ -1,5 +1,7 @@
 # Sync Unified 1.10.0 integration patch inventory
 
+See the [in-app settings audit](review/Morphe-settings.md) for the control available for each patch.
+
 Source-level defaults. In-app settings and dependency selection can change behavior. Appearance and commenter-activity switches, including centering and enlarged emotes, default to off. Internal patches are excluded.
 
 | Patch | Implementation | Default | Description |

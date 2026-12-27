@@ -146,6 +146,11 @@ public final class HiddenPosts {
     }
 
     public static boolean manualOnly() {
+        return isPatchIncluded() && app.morphe.extension.syncforreddit.settings.SyncUpSettings
+                .flag("morphe_feature_manual_archive", defaultManualOnly());
+    }
+
+    private static boolean defaultManualOnly() {
         return false;
     }
 
