@@ -1,5 +1,6 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.polls
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.PatchException
@@ -23,6 +24,10 @@ val showPollsPatch = bytecodePatch(
     description = "Shows poll choices, results and closing time with a link to vote.",
     default = true,
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_polls", "feed", "Show poll choices and results",
+        "Draw poll choices and a link to vote. Reopen the post after changing this.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     category("6. Text")
 

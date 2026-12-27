@@ -93,6 +93,7 @@ internal fun installSettingsUi() {
         Triple(DIAGNOSTICS_UI, "DiagnosticsFragment", -106),
         Triple(MORPHE_SETTINGS, "FontsFragment", -108),
         Triple(MORPHE_SETTINGS, "AppearanceFragment", -109),
+        Triple(MORPHE_SETTINGS, "FeaturesFragment", -110),
     ).forEach { (owner, name, mode) ->
         val fragment = mutableClassDefBy(owner.replace(";", "\$$name;"))
         fragment.setSuperClass(base.type)

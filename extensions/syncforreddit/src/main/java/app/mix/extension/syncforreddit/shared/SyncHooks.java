@@ -50,7 +50,8 @@ public final class SyncHooks {
         String html = useInteractive()
                 ? app.morphe.extension.syncforreddit.ui.interactive.InteractivePosts.body(original)
                 : original;
-        return usePolls() ? app.morphe.extension.syncforreddit.ui.polls.Polls.body(values, html) : html;
+        return usePolls() && app.morphe.extension.syncforreddit.ui.polls.Polls.enabled()
+                ? app.morphe.extension.syncforreddit.ui.polls.Polls.body(values, html) : html;
     }
 
     public static void settle(pa.d screen) {

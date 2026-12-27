@@ -7,6 +7,7 @@
 
 package app.mix.patches.reddit.sync.redgifswebview
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.extension.sharedExtensionPatch
 import app.mix.patches.reddit.sync.shared.Constants.COMPATIBILITY_SYNC
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
@@ -30,6 +31,10 @@ val openRedgifsInWebViewPatch = patch(
     name = "Open Redgifs links in WebView on failure",
     description = "Falls back to Sync's in-app WebView when native Redgifs playback fails.",
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_redgifs_webview", "media", "Open Redgifs in WebView on failure",
+        "Open the Redgifs page in Sync if native playback fails.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     compatibleWith(COMPATIBILITY_SYNC)
     dependsOn(sharedExtensionPatch)
@@ -46,6 +51,9 @@ val openRedgifsInWebViewPatch = patch(
             method.addInstructions(
                 0,
                 """
+                invoke-static {}, $HELPER_CLASS->enabled()Z
+                move-result t0
+                if-eqz t0, :noFallback
                 iget-object t0, p0, ${listenerClass.type}->${fragmentField.name}:${fragmentField.type}
                 invoke-virtual { t0 }, Landroidx/fragment/app/Fragment;->B0()Landroidx/fragment/app/FragmentActivity;
                 move-result-object t0

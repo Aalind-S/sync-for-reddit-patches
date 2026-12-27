@@ -6,6 +6,7 @@
  */
 package app.mix.extension.syncforreddit.media.apng;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.TransitionDrawable;
 import android.os.Handler;
@@ -35,7 +36,7 @@ public final class ApngViewer {
 
     /** Called as the viewer [fragment] shows the downloaded [file] as a still image. */
     public static void open(Object fragment, File file) {
-        if (file == null || file.length() > MAX_BYTES) return;
+        if (!SyncUpSettings.flag("morphe_feature_animated_png", true) || file == null || file.length() > MAX_BYTES) return;
         DECODER.execute(() -> {
             try {
                 byte[] data = read(file);
@@ -47,6 +48,10 @@ public final class ApngViewer {
                 android.graphics.Bitmap first = player.render();
                 if (first == null) return;
                 MAIN.post(() -> {
+                    if (!SyncUpSettings.flag("morphe_feature_animated_png", true)) {
+                        first.recycle();
+                        return;
+                    }
                     Drawable image = new AnimatedApng(animation, player, first, true);
                     // Sync's views only draw a few drawable types, among them a transition.
                     showNative(fragment, new TransitionDrawable(new Drawable[]{image, image}));

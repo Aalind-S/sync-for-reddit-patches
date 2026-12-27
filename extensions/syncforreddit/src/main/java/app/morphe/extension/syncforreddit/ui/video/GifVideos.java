@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.ui.video;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import androidx.annotation.Nullable;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -31,7 +32,7 @@ public final class GifVideos {
     public static boolean isPatchIncluded() { return false; }
 
     @Nullable public static String video(@Nullable String original) {
-        if (!isPatchIncluded()) return null;
+        if (!isPatchIncluded() || !SyncUpSettings.flag("morphe_feature_scrub_gifs", true)) return null;
         String asset = gifAsset(original);
         return asset == null ? null : get(FILES, asset);
     }

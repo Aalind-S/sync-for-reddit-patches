@@ -1,7 +1,8 @@
 package app.syncpatches.patches.exit
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.Fingerprint
-import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.syncpatches.patches.shared.Constants
@@ -11,7 +12,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 
 private const val SETTINGS_CLASS = "Lcom/laurencedawson/reddit_sync/singleton/SettingsSingleton\$Settings;"
-private const val EXIT_CONFIRMATION_FIELD = "Lcom/laurencedawson/reddit_sync/singleton/SettingsSingleton\$Settings;->exitConfirmation:Z"
+private const val MORPHE_SETTINGS = "Lapp/mix/extension/syncforreddit/settings/MorpheSettings;"
 
 /**
  * The MainActivity method that handles BACK key presses and gestures. Contains
@@ -39,11 +40,7 @@ object MainKeyUpFingerprint : Fingerprint(
  * toast and sets a one second window (`c0`) for the second press to finish()
  * the app.
  *
- * Replacing the `iget-boolean` that reads the setting with `const/4 0x0` makes
- * the handler always take the code path that calls `finish()` immediately -
- * exactly what stock does when the (unreachable) preference is off. The
- * drawer-close-on-back behavior before it is untouched, and the now dead
- * `c0` flag and its 1 second reset runnable simply never execute.
+ * Pass Sync's existing confirmation flag through the in-app preference.
  */
 
 @Suppress("unused")
@@ -52,6 +49,10 @@ val exitOnSingleBackPatch = bytecodePatch(
     description = "Makes the app exit on the first back press.",
     default = true,
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_single_back", "interface", "Exit on a single back press",
+        "Close Sync on the first back press. Turn off to use the original exit confirmation.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     compatibleWith(
         Constants.SYNC_FREE,
@@ -63,27 +64,18 @@ val exitOnSingleBackPatch = bytecodePatch(
         val method = MainKeyUpFingerprint.method
         val implementation = method.implementation!!
 
-        // Replace the `iget-boolean ..., exitConfirmation:Z` read in the
-        // back-press handler with `const/4 <same register>, 0x0` so the
-        // immediate-finish branch is always taken.
-        var count = 0
-        for (index in implementation.instructions.indices) {
-            val instruction = implementation.instructions[index]
-
-            if (instruction.opcode != Opcode.IGET_BOOLEAN) continue
-
-            val reference = (instruction as ReferenceInstruction).reference as FieldReference
-            if (reference.definingClass != SETTINGS_CLASS || reference.name != "exitConfirmation") continue
-
-            val register = (instruction as TwoRegisterInstruction).registerA
-            method.replaceInstruction(index, "const/4 v$register, 0x0")
-            count++
+        val reads = implementation.instructions.withIndex().filter { (_, instruction) ->
+            instruction.opcode == Opcode.IGET_BOOLEAN &&
+                ((instruction as ReferenceInstruction).reference as FieldReference).let {
+                    it.definingClass == SETTINGS_CLASS && it.name == "exitConfirmation"
+                }
         }
-
-        if (count != 1) {
-            throw PatchException(
-                "Expected 1 exitConfirmation read in Lcom/laurencedawson/reddit_sync/ui/activities/MainActivity;->onKeyUp but found $count"
-            )
-        }
+        val read = reads.singleOrNull()
+            ?: throw PatchException("Expected one read of Sync's exit confirmation setting")
+        val register = (read.value as TwoRegisterInstruction).registerA
+        method.addInstructions(read.index + 1, """
+            invoke-static/range {v$register .. v$register}, $MORPHE_SETTINGS->confirmExit(Z)Z
+            move-result v$register
+        """.trimIndent())
     }
 }

@@ -1,5 +1,6 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.display
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patches.reddit.customclients.sync.SyncForRedditCompatible
@@ -19,6 +20,10 @@ val highRefreshRatePatch = bytecodePatch(
             "screen's highest refresh rate. Phones that already run it faster see no change.",
     default = true,
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_high_refresh", "interface", "Request the highest refresh rate",
+        "Ask Android for the highest refresh rate at the current resolution. Restart Sync after changing this.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     category("5. Interface")
 

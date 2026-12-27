@@ -1,5 +1,6 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.handoff
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
@@ -39,6 +40,10 @@ val handoffPatch = bytecodePatch(
         "Sync is not installed.",
     default = true,
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_offer_handoff", "interface", "Offer to continue on another device",
+        "Offer the current Reddit page to nearby devices on Android versions that support Handoff.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     category("5. Interface")
 

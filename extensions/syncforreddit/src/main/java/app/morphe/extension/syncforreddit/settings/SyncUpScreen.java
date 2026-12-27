@@ -47,7 +47,7 @@ public class SyncUpScreen extends pa.d {
 
     private static final String THE_XML = "sync_up_all";
 
-    private static final String THE_TITLE = "Sync Up";
+    private static final String THE_TITLE = "Morphe Settings";
 
     /** Where the names of the grouped screens are, written by the patch in the same order. */
     private static final String THE_TITLES = "sync_up_group_titles";

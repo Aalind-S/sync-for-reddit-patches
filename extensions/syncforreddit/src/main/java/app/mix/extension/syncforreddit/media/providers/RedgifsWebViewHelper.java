@@ -7,6 +7,7 @@
 
 package app.mix.extension.syncforreddit.media.providers;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.net.Uri;
 import android.webkit.CookieManager;
 import android.webkit.WebView;
@@ -35,14 +36,18 @@ public final class RedgifsWebViewHelper {
     private RedgifsWebViewHelper() {
     }
 
+    public static boolean enabled() {
+        return SyncUpSettings.flag("morphe_feature_redgifs_webview", true);
+    }
+
     public static void onPageFinished(WebView view, String url) {
-        if (isRedgifs(url)) {
+        if (enabled() && isRedgifs(url)) {
             view.evaluateJavascript(ACCEPT_JS, null);
         }
     }
 
     public static void removeAllCookieUnlessRedgifs(CookieManager cookieManager, String url) {
-        if (!isRedgifs(url)) {
+        if (!enabled() || !isRedgifs(url)) {
             cookieManager.removeAllCookie();
         }
     }

@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.ui.display;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.app.Activity;
 import android.app.Application;
 import android.os.Bundle;
@@ -67,6 +68,7 @@ public final class RefreshRate {
 
     @SuppressWarnings("deprecation")
     private static void prefer(Activity activity) {
+        if (!SyncUpSettings.flag("morphe_feature_high_refresh", true)) return;
         try {
             Window window = activity.getWindow();
             Display display = activity.getWindowManager().getDefaultDisplay();

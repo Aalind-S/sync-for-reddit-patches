@@ -35,7 +35,8 @@ public final class VideoComments {
 
     // Called by the existing picture interceptor before Markdown conversion.
     public static Response submit(Request request, String text, String parent) {
-        if (!MediaUploads.enabled() || text == null || !text.contains(RedditMediaUpload.PREFIX)) return null;
+        if (!MediaUploads.isPatchIncluded() || text == null || !text.contains(RedditMediaUpload.PREFIX)) return null;
+        if (!MediaUploads.enabled()) return error(request, "MP4 uploads are off in Morphe Settings.");
         if (!"POST".equals(request.method()) || !"/api/comment".equals(request.url().encodedPath())
                 || parent == null || !parent.matches("t[13]_[a-zA-Z0-9]+"))
             return error(request, "Videos require a new comment.");

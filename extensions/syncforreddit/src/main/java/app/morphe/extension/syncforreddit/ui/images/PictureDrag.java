@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.ui.images;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.annotation.SuppressLint;
 import android.content.ClipData;
 import android.content.ClipDescription;
@@ -56,7 +57,8 @@ public final class PictureDrag {
     /** In place of the viewer's {@code setOnLongClickListener} on a still picture. */
     @SuppressLint("ClickableViewAccessibility")
     public static void listen(View picture, @Nullable View.OnLongClickListener sync) {
-        if (!isPatchIncluded() || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+        if (!isPatchIncluded() || Build.VERSION.SDK_INT < Build.VERSION_CODES.N
+                || !SyncUpSettings.flag("morphe_feature_drag_images", true)) {
             picture.setOnLongClickListener(sync);
             return;
         }
@@ -79,7 +81,7 @@ public final class PictureDrag {
                     if (armed[0] && Math.hypot(event.getX() - pressedAt[0],
                             event.getY() - pressedAt[1]) > slop) {
                         armed[0] = false;
-                        if (pickUp(view)) {
+                        if (SyncUpSettings.flag("morphe_feature_drag_images", true) && pickUp(view)) {
                             // The long press showed or hid the controls; a drag is not that.
                             if (sync != null) sync.onLongClick(view);
                             return true;

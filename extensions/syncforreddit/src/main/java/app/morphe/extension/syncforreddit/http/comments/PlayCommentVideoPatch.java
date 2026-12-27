@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.http.comments;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
@@ -74,6 +75,7 @@ public class PlayCommentVideoPatch extends PatchedditInterceptor {
     @NonNull
     @Override
     protected Response doIntercept(@NonNull Chain chain) throws IOException {
+        if (!SyncUpSettings.flag("morphe_feature_comment_videos", true)) return chain.proceed(chain.request());
         Request request = chain.request();
         HttpUrl url = request.url();
         Response response = chain.proceed(request);

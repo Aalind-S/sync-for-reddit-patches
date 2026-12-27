@@ -1,5 +1,6 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.fix.upload
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
@@ -36,6 +37,10 @@ val uploadToRedditPatch = bytecodePatch(
             "reached the app still tries Imgur as before.",
     default = true,
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_reddit_pictures", "media", "Use Reddit for new picture uploads",
+        "Turn off to use Sync’s original Imgur route for future uploads. Existing Reddit drafts still work.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     category("2. Media")
 

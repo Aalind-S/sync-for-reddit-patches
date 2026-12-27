@@ -6,6 +6,7 @@
  */
 package app.mix.extension.syncforreddit.upload;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -37,13 +38,17 @@ public final class MediaUploads {
     private static volatile String composeSubreddit;
     private static volatile boolean composeEditing;
 
-    public static boolean enabled() {
+    public static boolean isPatchIncluded() {
         return false; // Patched only when the video option is selected.
+    }
+
+    public static boolean enabled() {
+        return isPatchIncluded() && SyncUpSettings.flag("morphe_feature_video_upload", true);
     }
 
     public static boolean take(Context context, Uri uri, Response.Listener<String> done,
                                Response.ErrorListener failed) {
-        if (!enabled()) return false;
+        if (!isPatchIncluded()) return false;
         String type;
         try {
             type = context.getContentResolver().getType(uri);
@@ -55,6 +60,10 @@ public final class MediaUploads {
                 .getMimeTypeFromExtension(android.webkit.MimeTypeMap.getFileExtensionFromUrl(uri.toString())
                         .toLowerCase(java.util.Locale.ROOT));
         if (type == null || !type.startsWith("video/")) return false;
+        if (!enabled()) {
+            if (failed != null) failed.onErrorResponse(new VolleyError("MP4 uploads are off in Morphe Settings"));
+            return true;
+        }
         // An editor can close while the picker is open. Never pass its video to Imgur.
         if (!commentEditor() || composeEditing || !"video/mp4".equals(type)) {
             if (failed != null) failed.onErrorResponse(new VolleyError("Select an MP4 in a new comment"));
@@ -67,6 +76,7 @@ public final class MediaUploads {
         Context application = context.getApplicationContext();
         EXECUTOR.execute(() -> {
             try {
+                if (!enabled()) throw new IllegalStateException("MP4 uploads are off in Morphe Settings");
                 if (!RedditMediaUpload.sameAccount(account)) throw new IllegalStateException(ACCOUNT_CHANGED);
                 if (draft == null || draft.contains(RedditMediaUpload.PREFIX)
                         || draft.contains(app.morphe.extension.syncforreddit.api.RedditUploads.BUCKET))
@@ -74,7 +84,7 @@ public final class MediaUploads {
                 if (!WebUploads.allowsVideoComments(subreddit)) throw new IllegalStateException(VIDEO_NOT_ALLOWED);
                 String marker = RedditMediaUpload.uploadWebVideo(application, uri, account);
                 MAIN.post(() -> {
-                    if (editor == composeView.get() && commentEditor() && RedditMediaUpload.sameAccount(account)) {
+                    if (enabled() && editor == composeView.get() && commentEditor() && RedditMediaUpload.sameAccount(account)) {
                         done.onResponse(marker);
                     } else if (failed != null) {
                         failed.onErrorResponse(new VolleyError(ACCOUNT_CHANGED));

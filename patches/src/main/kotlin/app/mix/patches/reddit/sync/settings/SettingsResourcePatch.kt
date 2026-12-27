@@ -23,7 +23,8 @@ internal enum class ExtrasPage(val id: String, val title: String, val summary: S
     FEEDS("-105", "Custom feed", "Feeds served from other sites", "outline_view_agenda_24"),
     DIAGNOSTICS("-106", "Diagnostics", "Reports and detailed tracing", "outline_robot", "Help"),
     FONTS("-108", "Fonts", "Add fonts to the typeface choices", "brush_variant", "Cosmetics"),
-    APPEARANCE("-109", "Appearance and activity", "Customize posts, comments and commenter activity", "outline_settings_24", "Cosmetics");
+    APPEARANCE("-109", "Appearance and activity", "Customize posts, comments and commenter activity", "outline_settings_24", "Cosmetics"),
+    FEATURES("-110", "Feature switches", "Enable or disable features from the patches you installed", "outline_settings_24", "Controls");
 
     fun register() {
         document("res/xml/morphe_settings.xml").use { doc ->
@@ -65,7 +66,7 @@ internal enum class ExtrasPage(val id: String, val title: String, val summary: S
             val category = (0 until categories.length).map { categories.item(it) as org.w3c.dom.Element }
                 .first { it.getAttribute("android:key") != "sync_up_alerts" }
             val entry = document.createElement(ROOT_ROW)
-            entry.setAttribute("android:title", "Sync extras")
+            entry.setAttribute("android:title", "Morphe Settings")
             entry.setAttribute("android:summary", "Configure optional features")
             entry.setAttribute("app:custom_icon", "@drawable/outline_settings_24")
             entry.setAttribute("app:preference_ref", EXTRAS_ID)

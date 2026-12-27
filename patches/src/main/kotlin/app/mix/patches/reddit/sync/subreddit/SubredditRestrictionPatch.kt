@@ -5,6 +5,7 @@
  */
 package app.mix.patches.reddit.sync.subreddit
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.mix.patches.reddit.sync.shared.Constants.COMPATIBILITY_SYNC
 import app.mix.patches.reddit.sync.shared.apiClientHook
 import app.mix.patches.reddit.sync.shared.installOkHttpInterceptor
@@ -26,6 +27,10 @@ val subredditRestrictionPatch = patch(
     description = "Explains confirmed subreddit restrictions when a feed has no posts.",
     default = true,
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_restriction_notices", "feed", "Subreddit restriction notices",
+        "Explain why a restricted community’s feed is empty. Refresh the feed after changing this.",
+    ))
     dependsOn(app.unified.credits.attributionPatch, apiClientHook, subredditPagePatch, themePatch)
     compatibleWith(COMPATIBILITY_SYNC)
     execute {

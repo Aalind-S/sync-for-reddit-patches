@@ -1,5 +1,6 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.missing
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
@@ -53,6 +54,10 @@ val missingMediaPatch = bytecodePatch(
 ) {
     category("2. Media")
     compatibleWith(*SyncForRedditCompatible)
+    dependsOn(featureSwitch(
+        "morphe_feature_missing_media", "media", "Explain missing media",
+        "Check why an image, album or video could not load and show the reason.",
+    ))
     dependsOn(app.unified.credits.attributionPatch, sharedExtensionPatch, galleryResponseHook)
 
     execute {

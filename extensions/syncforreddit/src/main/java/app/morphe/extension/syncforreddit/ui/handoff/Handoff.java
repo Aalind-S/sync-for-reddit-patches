@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.ui.handoff;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.app.Activity;
 import android.app.Application;
 import android.content.ComponentName;
@@ -101,7 +102,8 @@ public final class Handoff {
 
     /** Turns Handoff on for a screen that shows something with an address. */
     static void offer(Activity activity) {
-        boolean has = addressOf(activity) != null || canBeHandedOff(activity);
+        boolean has = SyncUpSettings.flag("morphe_feature_offer_handoff", true)
+                && (addressOf(activity) != null || canBeHandedOff(activity));
         try {
             Activity.class.getMethod("setHandoffEnabled", boolean.class,
                             Class.forName("android.app.HandoffActivityParams"))
@@ -124,6 +126,7 @@ public final class Handoff {
      */
     @Nullable
     public static Object dataFor(Activity activity) {
+        if (!SyncUpSettings.flag("morphe_feature_offer_handoff", true)) return null;
         String address = addressOf(activity);
         if (address == null) address = REDDIT + "/";
         String handed = address;

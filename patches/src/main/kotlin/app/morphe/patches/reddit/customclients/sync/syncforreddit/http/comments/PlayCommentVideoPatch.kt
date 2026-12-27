@@ -1,5 +1,6 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.http.comments
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.util.returnEarly
@@ -16,6 +17,10 @@ val playCommentVideoPatch = bytecodePatch(
     description = "Draws a video posted in a comment in the comment, and plays it when tapped.",
     default = true
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_comment_videos", "feed", "Video previews in comments",
+        "Draw previews for videos posted in comments. Reload the thread after changing this.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     category("2. Media")
     dependsOn(redditVideoPathPatch, interceptHttpRequests)

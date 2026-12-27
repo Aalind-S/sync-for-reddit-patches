@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.ui.polls;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.content.ContentValues;
 import android.text.TextUtils;
 import android.text.format.DateUtils;
@@ -69,7 +70,12 @@ public final class Polls {
     private Polls() {}
 
     /** Called with each post as it arrives, before anything has been read out of it. */
+    public static boolean enabled() {
+        return SyncUpSettings.flag("morphe_feature_polls", true);
+    }
+
     public static void notice(@Nullable JSONObject post) {
+        if (!enabled()) return;
         if (post == null) {
             return;
         }

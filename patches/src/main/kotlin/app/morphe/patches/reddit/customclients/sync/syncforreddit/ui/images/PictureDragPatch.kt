@@ -1,5 +1,6 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.images
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
@@ -39,6 +40,10 @@ val pictureDragPatch = bytecodePatch(
             "another app, such as one open beside Sync in split screen.",
     default = true,
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_drag_images", "media", "Drag pictures into other apps",
+        "Start dragging a picture with a long press in the viewer. Reopen the image viewer.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     category("2. Media")
 

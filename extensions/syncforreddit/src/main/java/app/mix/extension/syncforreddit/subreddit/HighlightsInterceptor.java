@@ -6,6 +6,7 @@
  */
 package app.mix.extension.syncforreddit.subreddit;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -34,7 +35,8 @@ public final class HighlightsInterceptor implements Interceptor {
     public Response intercept(@NonNull Chain chain) throws IOException {
         Request request = chain.request();
         String subreddit = SubredditPage.subreddit(request, "hot.json");
-        if (subreddit == null || request.url().queryParameter("after") != null) {
+        if (!SyncUpSettings.flag("morphe_feature_subreddit_highlights", true) || subreddit == null
+                || request.url().queryParameter("after") != null) {
             return chain.proceed(request);
         }
         Response response = chain.proceed(request);

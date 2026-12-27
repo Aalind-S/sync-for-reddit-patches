@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.ui.missing;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -30,6 +31,10 @@ public final class MissingMedia {
     private MissingMedia() {}
 
     public static boolean isPatchIncluded() { return false; }
+
+    private static boolean enabled() {
+        return isPatchIncluded() && SyncUpSettings.flag("morphe_feature_missing_media", true);
+    }
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final WeakHashMap<Object, State> SCREENS = new WeakHashMap<>();
@@ -72,7 +77,7 @@ public final class MissingMedia {
 
     /** Invalidate a previous error as soon as another native load starts. */
     public static void loading(Object screen, String url) {
-        if (!isPatchIncluded() || Looper.myLooper() != Looper.getMainLooper()) return;
+        if (!enabled() || Looper.myLooper() != Looper.getMainLooper()) return;
         State state = state(screen);
         state.generation++;
         state.load = null;
@@ -89,7 +94,7 @@ public final class MissingMedia {
     }
 
     public static void failed(Object screen, String url, int code) {
-        if (!isPatchIncluded() || Looper.myLooper() != Looper.getMainLooper()) return;
+        if (!enabled() || Looper.myLooper() != Looper.getMainLooper()) return;
         try {
             State state = state(screen);
             long generation = ++state.generation;
@@ -119,7 +124,7 @@ public final class MissingMedia {
             this.original = view.getText().toString(); this.generation = generation;
         }
         void say(String words) {
-            if (words == null) return;
+            if (words == null || !enabled()) return;
             Object owner = screen.get();
             TextView text = view.get();
             if (owner != null && text != null && state(owner).generation == generation
@@ -178,7 +183,7 @@ public final class MissingMedia {
 
     /** Reuse the final native API answer rather than requesting another RedGifs token. */
     public static void observeRedgifs(Response response) {
-        if (!isPatchIncluded()) return;
+        if (!enabled()) return;
         try {
             HttpUrl url = response.request().url();
             List<String> parts = url.pathSegments();
@@ -195,7 +200,7 @@ public final class MissingMedia {
 
     /** Reuse evidence from the selected archive recovery path, not a second archive request. */
     public static void noteUnavailable(String url, boolean imgur, boolean archiveMiss) {
-        if (!isPatchIncluded()) return;
+        if (!enabled()) return;
         try {
             Target target = target(url);
             if (target == null || !(imgur ? "imgur".equals(target.kind) : "reddit-image".equals(target.kind))) return;

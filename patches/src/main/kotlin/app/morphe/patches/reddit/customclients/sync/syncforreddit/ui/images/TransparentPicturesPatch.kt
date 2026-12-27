@@ -1,5 +1,6 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.images
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.bytecodePatch
@@ -94,6 +95,10 @@ val transparentPicturesPatch = bytecodePatch(
     description = "Adds a grey background behind dark artwork on transparent images.",
     default = true,
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_grey_backdrop", "media", "Grey backdrop for transparent pictures",
+        "Add a grey backdrop behind dark artwork. Reopen the image viewer.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     category("2. Media")
 

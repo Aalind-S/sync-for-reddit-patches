@@ -1,5 +1,6 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.feed
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patches.reddit.customclients.sync.SyncForRedditCompatible
@@ -21,6 +22,10 @@ val keepFeedPositionPatch = bytecodePatch(
             "have been cleared out of the cache while you were reading.",
     default = true,
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_feed_position", "feed", "Remember your place in feeds",
+        "Restore your position after older posts are evicted from the cache.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     category("4. Feed")
 

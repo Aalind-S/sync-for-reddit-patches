@@ -1,5 +1,6 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.http.posts
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.util.returnEarly
@@ -24,6 +25,10 @@ val crosspostGalleriesPatch = bytecodePatch(
         "rather than as a link with none.",
     default = true,
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_crosspost_galleries", "feed", "Galleries in crossposts",
+        "Show the gallery that belongs to a crossposted post. Refresh the feed or thread.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     category("2. Media")
 

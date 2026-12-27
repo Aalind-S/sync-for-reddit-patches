@@ -24,6 +24,8 @@ private const val SCREEN_NUMBER = 8000
 
 private const val THE_XML = "sync_up_all"
 
+private const val TITLE = "Morphe Settings"
+
 /** How many grouped screens the extension carries, which it must not be asked to exceed. */
 private const val MOST_GROUPS = 12
 
@@ -319,7 +321,38 @@ internal val syncUpSettingsPatch = resourcePatch(
             body.append(categoryOf("Other", loose.joinToString("\n") { asWritten(it) }))
         }
 
-        screenOf(THE_XML, "Sync Up", body.toString().trimEnd())
+        // Copy links to the existing fragments. Their handlers, resource IDs and keys stay intact.
+        val extras = get("res/xml/morphe_settings.xml")
+        if (extras.isFile) {
+            document("res/xml/morphe_settings.xml").use { document ->
+                val children = document.documentElement.childNodes
+                for (index in 0 until children.length) {
+                    val group = children.item(index) as? Element ?: continue
+                    if (group.tagName != "PreferenceCategory") continue
+                    val rows = group.getElementsByTagName(ROOT_ROW)
+                    if (rows.length == 0) continue
+                    val title = (group.getElementsByTagName(CATEGORY).item(0) as? Element)
+                        ?.getAttribute("app:categoryTitle").orEmpty().ifEmpty { "More settings" }
+                    body.append(categoryOf(title, (0 until rows.length).joinToString("\n") {
+                        asWritten(rows.item(it) as Element)
+                    }))
+                }
+            }
+        }
+
+        document("res/xml/cat_root.xml").use { document ->
+            val all = document.getElementsByTagName("*")
+            val help = (0 until all.length).map { all.item(it) as Element }.filter { row ->
+                row.getAttribute(KEY) == "sync_up_report_problem" ||
+                    (row.tagName == ROOT_ROW && row.getAttribute(LEADS_TO) == "@integer/SYNC_UP_RECORD")
+            }
+            if (help.isNotEmpty()) {
+                body.append(categoryOf("Support", help.joinToString("\n") { asWritten(it) }))
+                help.forEach { it.parentNode.removeChild(it) }
+            }
+        }
+
+        screenOf(THE_XML, TITLE, body.toString().trimEnd())
 
         // An id for each sub-screen, and their names where the extension can read them back.
         document("res/values/integers.xml").use { document ->
@@ -356,22 +389,23 @@ internal val syncUpSettingsPatch = resourcePatch(
             category.appendChild(header)
 
             val row = document.createElement(ROOT_ROW)
-            row.setAttribute("android:title", "Sync Up")
+            row.setAttribute("android:title", TITLE)
             row.setAttribute(
                 "android:summary",
-                "Browse grouped patch settings",
+                "Configure installed patches",
             )
             drawableNamed("outline_settings_24")?.let { row.setAttribute("app:custom_icon", it) }
             row.setAttribute(LEADS_TO, "@integer/$SCREEN_ID")
             category.appendChild(row)
 
-            // Keep the native root preference and its existing destination. Moving
-            // the node also removes it from its original category, including alerts.
             val rootRows = screen.getElementsByTagName(ROOT_ROW)
-            val extras = (0 until rootRows.length).map { rootRows.item(it) as Element }
-                .firstOrNull { it.getAttribute(LEADS_TO) == app.mix.patches.reddit.sync.settings.EXTRAS_ID &&
-                    it.getAttribute("android:title") == "Sync extras" }
-            if (extras != null) category.appendChild(extras)
+            val extrasId = app.mix.patches.reddit.sync.settings.EXTRAS_ID
+            // Style replaces Sync's own theme entry. Keep that native entry point available.
+            val movedPages = ours.map { "@integer/${it.reference}" }.toSet()
+                .intersect(setOf("@integer/SYNC_UP_TRANSLATION", "@integer/SYNC_UP_REDIRECTS"))
+            (0 until rootRows.length).map { rootRows.item(it) as Element }
+                .filter { it.getAttribute(LEADS_TO) == extrasId || it.getAttribute(LEADS_TO) in movedPages }
+                .forEach { it.parentNode.removeChild(it) }
 
             // **Before the first of Sync's categories, not before everything.** The screen
             // opens with a `HeaderPreference` carrying the word *Settings*, and a category put
@@ -455,7 +489,7 @@ private fun escaped(value: String): String = value
 @Suppress("unused")
 val syncUpScreenPatch = bytecodePatch(
     name = "Gather this bundle's settings in one place",
-    description = "Groups Sync Up and Sync extras in Settings when available. Existing preference keys stay unchanged.",
+    description = "Collects installed patch controls and pages in Morphe Settings.",
     default = true,
 ) {
     dependsOn(app.unified.credits.attributionPatch)

@@ -8,6 +8,10 @@ Download the versioned `.mpp` bundle from [GitHub Releases](https://github.com/S
 
 A successful main-branch build publishes a release for a new version in `gradle.properties`. Existing releases are left unchanged; increase the version to publish another release.
 
+## In-app settings
+
+Open **Settings → Morphe Settings** to find the controls for your installed patches. **Feature switches** lets you change supported enhancements inside Sync. Existing account preferences carry across. Morphe still manages which patches are included in the APK.
+
 ## Credits and licensing
 
 This app uses code from Morphe. To learn more, visit http://morphe.software
@@ -127,7 +131,7 @@ Improves archive retries, account switching and settings navigation. See [change
 
 ## Version 1.5
 
-See review/Changes-1.5.md. The gathering patch displays Sync Up and Sync extras together under Sync Unified when both are available. Both screens keep their original preference keys and navigation destinations.
+See review/Changes-1.5.md. The gathering patch displays Sync Up and Sync extras together under Sync Unified when both are available. Both screens kept their original preference keys and navigation destinations.
 
 ## Version 1.4
 
@@ -147,7 +151,7 @@ All 109 patch selections retain their 1.2 defaults. See review/Changes-1.3.md fo
 
 ## Comment recovery
 
-Sync extras → Restore content → Comment recovery. Automatic only runs the selected filters without manual actions. Manual only skips automatic comment and missing-tree requests. Automatic with manual fallback is the default. The manual menu, profile action and swipe are available on unresolved visible comments when no lazy lookup is pending. Reload an open thread after changing mode. The Undelete switch controls all three. Post and media recovery are separate from this comment preference. With Undelete on, the post options sheet also offers Restore post: it fills only missing or removed title, author and text fields from Arctic Shift, leaving current text and media untouched. It declines a stale database row; reopen the post and retry if needed. Restore deleted content now pulls in Unlock Sync Ultra for the native manual workflow.
+Morphe Settings → Restore content → Comment recovery. Automatic only runs the selected filters without manual actions. Manual only skips automatic comment and missing-tree requests. Automatic with manual fallback is the default. The manual menu, profile action and swipe are available on unresolved visible comments when no lazy lookup is pending. Reload an open thread after changing mode. The Undelete switch controls all three. Post and media recovery are separate from this comment preference. With Undelete on, the post options sheet also offers Restore post: it fills only missing or removed title, author and text fields from Arctic Shift, leaving current text and media untouched. It declines a stale database row; reopen the post and retry if needed. Restore deleted content now pulls in Unlock Sync Ultra for the native manual workflow.
 
 ## Review files
 
@@ -163,7 +167,7 @@ Sync extras → Restore content → Comment recovery. Automatic only runs the se
 ## Layout
 
 - patches/src/main/kotlin contains the patch definitions and fingerprints.
-- extensions/syncforreddit contains the main runtime, including the integrated Mix features. Sync Up remains the in-app name of the base settings. Sync extras contains the additional settings for the Mix features.
+- extensions/syncforreddit contains the main runtime, including the integrated Mix features. Morphe Settings gathers patch controls and specialized pages from the integrated bundles.
 - extensions/syncit includes presentation, title font and predictive back helpers. Stub types are compile-only.
 - extensions/sync contains the target SDK and crash log helpers.
 - notices contains upstream copyright, license and attribution files. Included upstream help pages describe the base features only.

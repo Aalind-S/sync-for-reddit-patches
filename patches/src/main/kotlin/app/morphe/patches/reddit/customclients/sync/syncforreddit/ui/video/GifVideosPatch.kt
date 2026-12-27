@@ -1,5 +1,6 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.video
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.util.returnEarly
@@ -16,6 +17,10 @@ val gifVideosPatch = bytecodePatch(
     default = true,
 ) {
     category("2. Media")
+    dependsOn(featureSwitch(
+        "morphe_feature_scrub_gifs", "media", "Scrub through GIFs",
+        "Play supported Reddit GIFs as seekable video. Reopen the image viewer.",
+    ))
     dependsOn(app.unified.credits.attributionPatch, viewerVideoDispatchPatch, interceptHttpRequests)
     compatibleWith(*SyncForRedditCompatible)
     execute {

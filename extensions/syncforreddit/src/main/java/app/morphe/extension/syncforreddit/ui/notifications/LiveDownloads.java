@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.ui.notifications;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.annotation.SuppressLint;
 import android.app.Notification;
 import android.app.NotificationManager;
@@ -46,7 +47,8 @@ public final class LiveDownloads {
     @SuppressLint("NotificationPermission")
     public static void notify(NotificationManager manager, int id, Notification notification) {
         Notification posted = notification;
-        if (isPatchIncluded() && Build.VERSION.SDK_INT >= 36) {
+        if (isPatchIncluded() && Build.VERSION.SDK_INT >= 36
+                && SyncUpSettings.flag("morphe_feature_download_live_update", true)) {
             try {
                 posted = live(notification);
             } catch (Throwable ex) {

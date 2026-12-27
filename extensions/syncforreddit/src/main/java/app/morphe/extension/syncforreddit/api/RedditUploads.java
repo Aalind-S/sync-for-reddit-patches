@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.api;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
@@ -104,6 +105,7 @@ public final class RedditUploads {
             return false;
         }
         if (app.mix.extension.syncforreddit.upload.MediaUploads.take(context, picture, done, failed)) return true;
+        if (!SyncUpSettings.flag("morphe_feature_reddit_pictures", true)) return false;
         if (RedditCredentials.asTheReader() == null) {
             // The account's own token has not been seen, so there is nothing to upload as.
             Logger.printInfo(() -> "upload: nothing to ask Reddit with, leaving it to the app");

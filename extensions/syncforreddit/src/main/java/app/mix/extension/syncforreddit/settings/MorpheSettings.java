@@ -6,6 +6,7 @@
  */
 package app.mix.extension.syncforreddit.settings;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.XmlResourceParser;
@@ -64,13 +65,14 @@ public final class MorpheSettings {
     }
 
     private enum Screen {
-        ROOT(-101, "morphe_settings", "Sync extras"),
+        ROOT(-101, "morphe_settings", "Morphe Settings"),
         RESTORE(-103, "morphe_restore", "Restore content"),
         WEBVIEW(-104, "morphe_web", "WebView"),
         CUSTOM_FEED(-105, "morphe_custom_feed", "Custom feed"),
         DIAGNOSTICS(-106, "morphe_diagnostics", "Diagnostics"),
         FONTS(-108, "morphe_fonts", "Fonts"),
-        APPEARANCE(-109, "morphe_appearance", "Appearance and activity");
+        APPEARANCE(-109, "morphe_appearance", "Appearance and activity"),
+        FEATURES(-110, "morphe_features", "Feature switches");
 
         final int mode;
         final String resource;
@@ -88,6 +90,10 @@ public final class MorpheSettings {
             }
             return null;
         }
+    }
+
+    public static boolean confirmExit(boolean original) {
+        return original && !SyncUpSettings.flag("morphe_feature_single_back", true);
     }
 
     public static int screenResource(Context context, int mode) {
@@ -110,6 +116,7 @@ public final class MorpheSettings {
             case -106 -> new DiagnosticsSettingsUi.DiagnosticsFragment();
             case -108 -> new FontsFragment();
             case -109 -> new AppearanceFragment();
+            case -110 -> new FeaturesFragment();
             default -> null;
         };
     }
@@ -126,6 +133,9 @@ public final class MorpheSettings {
     }
 
     public static class AppearanceFragment {
+    }
+
+    public static class FeaturesFragment {
     }
 
     public static void prepareRestore(JSONObject backup) throws JSONException {

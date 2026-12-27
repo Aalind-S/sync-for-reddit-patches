@@ -1,5 +1,6 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.notifications
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
@@ -58,6 +59,10 @@ val liveDownloadsPatch = bytecodePatch(
             "screen, and in the status bar, on Android 16 and later.",
     default = true,
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_download_live_update", "media", "Show download Live Updates",
+        "Use Android’s promoted download progress on supported versions. Turn off for regular notifications.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     category("2. Media")
 

@@ -6,6 +6,7 @@
  */
 package app.mix.patches.reddit.sync.upload
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.mix.patches.reddit.sync.fixes.fixCommentSubmissionPatch
 import app.mix.patches.reddit.sync.shared.Constants.COMPATIBILITY_SYNC
 import app.mix.patches.reddit.sync.web.webSessionFallbackPatch
@@ -44,10 +45,14 @@ val videoCommentsPatch = patch(
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_SYNC)
+    dependsOn(featureSwitch(
+        "morphe_feature_video_upload", "media", "MP4 uploads in new comments",
+        "Require a matching Reddit web session. Turn off to hide MP4 selection and prevent video submission.",
+    ))
     dependsOn(app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.pictures.editorPickerHook)
     dependsOn(uploadToRedditPatch, fixCommentSubmissionPatch, webSessionFallbackPatch, app.unified.credits.attributionPatch)
     execute {
-        Fingerprint(definingClass = UPLOADS, name = "enabled").method.returnEarly(true)
+        Fingerprint(definingClass = UPLOADS, name = "isPatchIncluded").method.returnEarly(true)
         installPicker()
         // The status patch has already replaced StringUtils.contains with hasNoErrors.
         CommentResponseFingerprint.method.apply {

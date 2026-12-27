@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.ui.pictures;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
@@ -50,7 +51,7 @@ public final class PhotoPicker {
 
     /** @return The photo picker in place of Sync's request, or the request as it was. */
     public static Intent instead(Intent asked) {
-        if (!isPatchIncluded() || asked == null) return asked;
+        if (!isPatchIncluded() || asked == null || !SyncUpSettings.flag("morphe_feature_photo_picker", true)) return asked;
         try {
             Context context = Utils.getContext();
             String action = context == null ? null : pickerAction(context);

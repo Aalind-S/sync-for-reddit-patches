@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.ui.images;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.BitmapDrawable;
@@ -115,9 +116,13 @@ public final class TransparentPictures {
      * @return The same drawable, or one with a backdrop under it where the picture would
      *         otherwise be invisible.
      */
+    private static boolean enabled() {
+        return isPatchIncluded() && SyncUpSettings.flag("morphe_feature_grey_backdrop", true);
+    }
+
     public static Drawable matted(Drawable drawable) {
         try {
-            if (!isPatchIncluded() || !(drawable instanceof BitmapDrawable)) {
+            if (!enabled() || !(drawable instanceof BitmapDrawable)) {
                 return drawable;
             }
             Bitmap picture = ((BitmapDrawable) drawable).getBitmap();
@@ -158,7 +163,7 @@ public final class TransparentPictures {
      */
     public static void backdrop(Object view, Object source) {
         try {
-            if (!isPatchIncluded() || view == null || source == null) {
+            if (!enabled() || view == null || source == null) {
                 return;
             }
             Bitmap given = asked(source, "getBitmap", Bitmap.class);

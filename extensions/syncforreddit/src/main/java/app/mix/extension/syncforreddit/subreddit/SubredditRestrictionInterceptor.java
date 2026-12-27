@@ -5,6 +5,7 @@
  */
 package app.mix.extension.syncforreddit.subreddit;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import androidx.annotation.NonNull;
 import org.json.JSONObject;
 import java.io.IOException;
@@ -28,7 +29,8 @@ public final class SubredditRestrictionInterceptor implements Interceptor {
     public Response intercept(@NonNull Chain chain) throws IOException {
         Request request = chain.request();
         Response response = chain.proceed(request);
-        if (response.isSuccessful() || chain.call().isCanceled() || !"GET".equals(request.method())
+        if (!SyncUpSettings.flag("morphe_feature_restriction_notices", true)
+                || response.isSuccessful() || chain.call().isCanceled() || !"GET".equals(request.method())
                 || !"oauth.reddit.com".equals(request.url().host())) return response;
         List<String> path = request.url().pathSegments();
         if (path.size() < 2 || path.size() > 3 || !"r".equals(path.get(0))) return response;

@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.feed;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.os.Bundle;
 import android.view.View;
 
@@ -42,6 +43,10 @@ public final class FeedPosition {
      * still found when the post at the very top has itself aged out.
      */
     private static final int ANCHORS = 8;
+
+    private static boolean enabled() {
+        return SyncUpSettings.flag("morphe_feature_feed_position", true);
+    }
 
     /** How far back to look for the anchor before giving up, in rows. */
     private static final int LOOK_BACK = 4000;
@@ -92,6 +97,10 @@ public final class FeedPosition {
      * that comes back when the screen is rebuilt.
      */
     public static void remember(Object feed, @Nullable Bundle into) {
+        if (!enabled()) {
+            noted.remove(feed);
+            return;
+        }
         try {
             // The app saves twice as a screen goes away, and the list has sometimes already been
             // emptied by the second of them. What was worked out the first time is used again
@@ -176,6 +185,10 @@ public final class FeedPosition {
      * restored, so there is no note to go on unless one is taken here.
      */
     public static void before(Object feed) {
+        if (!enabled()) {
+            noted.remove(feed);
+            return;
+        }
         try {
             // A feed being built for the first time has nothing on the screen to read, which is
             // also the case where a note taken before the screen went away is the one that
@@ -201,6 +214,10 @@ public final class FeedPosition {
 
     /** Run once the new list is in place, to put the feed back where it was. */
     private static void settle(Object feed) {
+        if (!enabled()) {
+            noted.remove(feed);
+            return;
+        }
         try {
             Anchor written = fromBundles(feed);
             Anchor held = noted.remove(feed);

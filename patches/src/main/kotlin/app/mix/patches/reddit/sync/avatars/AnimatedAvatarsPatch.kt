@@ -6,6 +6,7 @@
  */
 package app.mix.patches.reddit.sync.avatars
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.extension.sharedExtensionPatch
 import app.mix.patches.reddit.sync.settings.define
 import app.mix.patches.reddit.sync.settings.strings
@@ -112,6 +113,10 @@ val animatedAvatarsPatch = patch(
     description = "Plays animated profile pictures and animated PNGs in the image viewer.",
     default = true,
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_animated_png", "media", "Animated PNGs and profile pictures",
+        "Play animated PNGs in the viewer and animated profile icons. Reopen the feed or viewer.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     compatibleWith(COMPATIBILITY_SYNC)
     dependsOn(app.mix.patches.reddit.sync.restore.avatarBindingPatch)

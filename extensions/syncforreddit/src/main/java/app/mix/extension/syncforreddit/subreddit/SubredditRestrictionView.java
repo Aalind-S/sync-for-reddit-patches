@@ -5,6 +5,7 @@
  */
 package app.mix.extension.syncforreddit.subreddit;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.database.Cursor;
 import android.view.Gravity;
 import android.view.View;
@@ -31,6 +32,7 @@ public final class SubredditRestrictionView {
     public static boolean show(View posts, Cursor cursor, VolleyError error) {
         if (posts == null) return false;
         hide(posts);
+        if (!SyncUpSettings.flag("morphe_feature_restriction_notices", true)) return false;
         if (error == null || error.networkResponse == null || error.networkResponse.data == null
                 || error.networkResponse.data.length > 65536 || !posts.isShown()
                 || !(posts instanceof ViewGroup)) return false;

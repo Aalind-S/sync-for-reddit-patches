@@ -6,6 +6,7 @@
  */
 package app.mix.patches.reddit.sync.subreddit
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.mix.patches.reddit.sync.shared.Constants.COMPATIBILITY_SYNC
 import app.mix.patches.reddit.sync.shared.installOkHttpInterceptor
 import app.morphe.patcher.patch.patch
@@ -16,6 +17,10 @@ val subredditHighlightsPatch = patch(
     description = "Pins the subreddit's community highlights atop its hot feed, as on the website.",
     default = true,
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_subreddit_highlights", "feed", "Subreddit highlights",
+        "Show community highlights on the first page of Hot. Refresh the feed.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     compatibleWith(COMPATIBILITY_SYNC)
     dependsOn(app.mix.patches.reddit.sync.shared.apiClientHook)

@@ -6,6 +6,7 @@
  */
 package app.mix.extension.syncforreddit.media.apng;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.TransitionDrawable;
@@ -68,7 +69,7 @@ public final class Avatars {
      * replaces the still once it is.
      */
     public static boolean bind(ImageView view, String url) {
-        if (!enabledNative()) return false;
+        if (!enabledNative() || !SyncUpSettings.flag("morphe_feature_animated_png", true)) return false;
         shown.put(view, url);
         if (url == null || !isPng(url) || Boolean.FALSE.equals(animated.get(url))) return false;
         Entry cached = entries.get(url);
@@ -136,6 +137,7 @@ public final class Avatars {
     }
 
     private static void show(ImageView view, Entry entry) {
+        if (!SyncUpSettings.flag("morphe_feature_animated_png", true)) return;
         clearNative(view);
         // Sync's own image views only draw a few drawable types, among them a transition, whose first
         // layer is drawn until it is started.

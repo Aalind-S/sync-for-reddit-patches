@@ -1,5 +1,6 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.share
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
@@ -53,6 +54,10 @@ val shareActionsPatch = bytecodePatch(
             "Android's share sheet when sharing from Sync, on Android 14 and later.",
     default = true,
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_share_actions", "interface", "Sync actions in Android’s share sheet",
+        "Add shortcuts such as copying the link or its Markdown on supported Android versions.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     category("5. Interface")
 

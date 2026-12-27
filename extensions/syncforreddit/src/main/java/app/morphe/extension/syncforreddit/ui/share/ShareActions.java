@@ -1,5 +1,6 @@
 package app.morphe.extension.syncforreddit.ui.share;
 
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.annotation.SuppressLint;
 import android.app.PendingIntent;
 import android.content.Context;
@@ -43,7 +44,8 @@ public final class ShareActions {
     /** In place of {@link Intent#createChooser(Intent, CharSequence)}. */
     public static Intent createChooser(Intent target, CharSequence title) {
         Intent chooser = Intent.createChooser(target, title);
-        if (!isPatchIncluded() || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        if (!isPatchIncluded() || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                || !SyncUpSettings.flag("morphe_feature_share_actions", true)) {
             return chooser;
         }
         try {

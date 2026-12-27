@@ -1,5 +1,6 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.pictures
 
+import app.mix.patches.reddit.sync.settings.featureSwitch
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.PatchException
@@ -77,6 +78,10 @@ val photoPickerPatch = bytecodePatch(
             "picture to upload.",
     default = true,
 ) {
+    dependsOn(featureSwitch(
+        "morphe_feature_photo_picker", "media", "Android photo picker",
+        "Use Android’s photo picker for pictures. Turn it off to use Sync’s file picker.",
+    ))
     dependsOn(app.unified.credits.attributionPatch)
     category("2. Media")
 
