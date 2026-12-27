@@ -1,4 +1,4 @@
-# Sync Unified 1.9.0 patch inventory
+# Sync Unified 1.10.0 integration patch inventory
 
 Source-level defaults. In-app settings and dependency selection can change behavior. Appearance and commenter-activity switches, including centering and enlarged emotes, default to off. Internal patches are excluded.
 

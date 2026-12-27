@@ -35,6 +35,41 @@ internal val submitPictureFingerprint = Fingerprint(
     strings = listOf("image/png", "image/jpg", "image/jpeg", "android.intent.action.GET_CONTENT"),
 )
 
+private fun installPicker(fingerprint: Fingerprint, entry: String) {
+    fingerprint.method.apply {
+        val instructions = implementation!!.instructions.toList()
+        // Only a request for a picture: the same method may start other things.
+        if (instructions.none {
+                it.opcode == Opcode.CONST_STRING &&
+                    it.getReference<StringReference>()?.string == "android.intent.action.GET_CONTENT"
+            }
+        ) {
+            throw PatchException("${fingerprint.method.name} no longer asks for a picture")
+        }
+        val at = instructions.indexOfFirst {
+            it.opcode == Opcode.INVOKE_VIRTUAL &&
+                it.getReference<MethodReference>()?.toString() == START
+        }
+        if (at < 0) throw PatchException("${fingerprint.method.name} no longer starts the picker")
+        val intent = (instructions[at] as FiveRegisterInstruction).registerD
+        addInstructions(
+            at,
+            """
+            invoke-static { v$intent }, $EXTENSION_CLASS_DESCRIPTOR->$entry(Landroid/content/Intent;)Landroid/content/Intent;
+            move-result-object v$intent
+            """,
+        )
+    }
+}
+
+internal val editorPickerHook = bytecodePatch {
+    dependsOn(sharedExtensionPatch)
+    execute {
+        requireExtensionMethods("$EXTENSION_CLASS_DESCRIPTOR->forEditor(Landroid/content/Intent;)Landroid/content/Intent;")
+        installPicker(uploadIntoTextFingerprint, "forEditor")
+    }
+}
+
 @Suppress("unused")
 val photoPickerPatch = bytecodePatch(
     name = "Choose pictures with the photo picker",
@@ -45,7 +80,7 @@ val photoPickerPatch = bytecodePatch(
     dependsOn(app.unified.credits.attributionPatch)
     category("2. Media")
 
-    dependsOn(sharedExtensionPatch)
+    dependsOn(sharedExtensionPatch, editorPickerHook)
 
     compatibleWith(*SyncForRedditCompatible)
 
@@ -58,31 +93,6 @@ val photoPickerPatch = bytecodePatch(
             name = "isPatchIncluded",
         ).method.returnEarly(true)
 
-        listOf(uploadIntoTextFingerprint, submitPictureFingerprint).forEach { fingerprint ->
-            fingerprint.method.apply {
-                val instructions = implementation!!.instructions.toList()
-                // Only a request for a picture: the same method may start other things.
-                if (instructions.none {
-                        it.opcode == Opcode.CONST_STRING &&
-                            it.getReference<StringReference>()?.string == "android.intent.action.GET_CONTENT"
-                    }
-                ) {
-                    throw PatchException("${fingerprint.method.name} no longer asks for a picture")
-                }
-                val at = instructions.indexOfFirst {
-                    it.opcode == Opcode.INVOKE_VIRTUAL &&
-                        it.getReference<MethodReference>()?.toString() == START
-                }
-                if (at < 0) throw PatchException("${fingerprint.method.name} no longer starts the picker")
-                val intent = (instructions[at] as FiveRegisterInstruction).registerD
-                addInstructions(
-                    at,
-                    """
-                    invoke-static { v$intent }, $EXTENSION_CLASS_DESCRIPTOR->instead(Landroid/content/Intent;)Landroid/content/Intent;
-                    move-result-object v$intent
-                    """,
-                )
-            }
-        }
+        installPicker(submitPictureFingerprint, "instead")
     }
 }

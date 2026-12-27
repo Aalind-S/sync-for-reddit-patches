@@ -19,6 +19,7 @@ import app.morphe.patcher.util.getReference
 import app.morphe.util.indexOfFirstInstructionOrThrow
 import app.morphe.util.indexOfFirstInstructionReversedOrThrow
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
@@ -36,12 +37,6 @@ private const val EDIT_FRAGMENT = "Lcom/laurencedawson/reddit_sync/ui/fragment_d
 private const val NETWORK_RESPONSE = "Lcom/android/volley/NetworkResponse;"
 private const val COMMENT_SUBMISSION = "Lapp/mix/extension/syncforreddit/fixes/CommentSubmission;"
 
-private object EditorPickerFingerprint : Fingerprint(
-    name = "onGalleryButtonClicked",
-    custom = { _, classDef -> classDef.sourceFile == "UploadImageDialogFragment.java" },
-)
-
-
 @Suppress("unused")
 val videoCommentsPatch = patch(
     name = "Upload MP4 videos in comments",
@@ -49,13 +44,14 @@ val videoCommentsPatch = patch(
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_SYNC)
+    dependsOn(app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.pictures.editorPickerHook)
     dependsOn(uploadToRedditPatch, fixCommentSubmissionPatch, webSessionFallbackPatch, app.unified.credits.attributionPatch)
     execute {
         Fingerprint(definingClass = UPLOADS, name = "enabled").method.returnEarly(true)
         installPicker()
         // The status patch has already replaced StringUtils.contains with hasNoErrors.
         CommentResponseFingerprint.method.apply {
-            val check = indexOfFirstInstructionOrThrow {
+            val statusCheck = indexOfFirstInstructionOrThrow {
                 getReference<MethodReference>()?.let {
                     it.definingClass == COMMENT_SUBMISSION && it.name == "hasNoErrors"
                 } == true
@@ -64,7 +60,7 @@ val videoCommentsPatch = patch(
             val clearDraft = indexOfFirstInstructionOrThrow {
                 getReference<MethodReference>()?.definingClass == drafts
             }
-            check(getInstruction(clearDraft - 1).opcode == Opcode.IGET_OBJECT)
+            check(clearDraft > 0 && getInstruction(clearDraft - 1).opcode == Opcode.IGET_OBJECT)
             val success = indexOfFirstInstructionOrThrow {
                 getReference<MethodReference>()?.let {
                     it.definingClass == "Lcom/android/volley/Response;" && it.name == "success"
@@ -72,9 +68,10 @@ val videoCommentsPatch = patch(
             }
             val result = getInstruction<FiveRegisterInstruction>(success).registerC
             val responseBranch = implementation!!.instructions.indices.first {
-                it > check && getInstruction(it).opcode == Opcode.IF_NEZ
+                it > statusCheck && getInstruction(it).opcode == Opcode.IF_NEZ
             }
             val decode = getInstruction<BuilderOffsetInstruction>(responseBranch).target.location.index + 1
+            check(decode in (responseBranch + 1) until clearDraft && result < 16)
             addInstructions(decode, """
                 invoke-static {p1}, $COMMENT_SUBMISSION->posted($NETWORK_RESPONSE)Z
                 move-result t0
@@ -88,13 +85,6 @@ val videoCommentsPatch = patch(
 }
 
 private fun installPicker() {
-    EditorPickerFingerprint.method.apply {
-        val start = indexOfFirstInstructionOrThrow {
-            getReference<MethodReference>()?.name == "startActivityForResult"
-        }
-        val intent = getInstruction<FiveRegisterInstruction>(start).registerD
-        addInstructions(start, "invoke-static {v$intent}, $UPLOADS->editorPicker(Landroid/content/Intent;)V")
-    }
     // The comment editor's thread and whether it edits an existing comment decide video eligibility.
     val subredditGetter = classDefBy { it.sourceFile == "AutoValue_Post.java" }.methods.single {
         it.returnType == "Landroid/content/ContentValues;" && it.parameters.isEmpty()
@@ -123,13 +113,16 @@ private fun installPicker() {
                 it.opcode == Opcode.IPUT_BOOLEAN && it.getReference<FieldReference>()?.name == editing.name
             } == true
         }.apply {
+            val exit = indexOfFirstInstructionReversedOrThrow(Opcode.RETURN_OBJECT)
+            val root = getInstruction<OneRegisterInstruction>(exit).registerA
             addInstructions(
-                indexOfFirstInstructionReversedOrThrow(Opcode.RETURN_OBJECT),
+                exit,
                 """
                     iget-object t1, p0, $EDIT_FRAGMENT->${post.name}:${post.type}
                     iget-boolean t2, p0, $EDIT_FRAGMENT->${editing.name}:Z
                     const-string t0, "$subredditGetter"
-                    invoke-static {p1, t1, t2, t0}, $UPLOADS->composing(Landroid/view/View;Ljava/lang/Object;ZLjava/lang/String;)V
+                    move-object/from16 t3, v$root
+                    invoke-static {t3, t1, t2, t0}, $UPLOADS->composing(Landroid/view/View;Ljava/lang/Object;ZLjava/lang/String;)V
                 """.trimIndent(),
             )
         }

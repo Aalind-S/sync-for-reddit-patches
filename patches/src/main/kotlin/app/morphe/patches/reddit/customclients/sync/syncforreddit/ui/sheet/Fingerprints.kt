@@ -20,8 +20,9 @@ internal const val EDGE_TO_EDGE_CALLBACK =
  * listener be answered with its own second parameter where there is nothing to do.
  */
 internal val edgeToEdgeInsetsFingerprint = Fingerprint(
-    custom = { method, _ ->
-        method.parameterTypes.size == 2 &&
+    custom = { method, owner ->
+        owner.type.startsWith("Lcom/google/android/material/bottomsheet/BottomSheetDialog$") &&
+                method.parameterTypes.size == 2 &&
                 method.parameterTypes[0] == "Landroid/view/View;" &&
                 method.returnType == method.parameterTypes[1] &&
                 method.implementation?.instructions?.any {

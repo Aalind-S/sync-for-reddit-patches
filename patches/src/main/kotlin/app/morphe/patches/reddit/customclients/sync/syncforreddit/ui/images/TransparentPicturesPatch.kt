@@ -36,6 +36,44 @@ private const val A_VIEW_STATE = "Lcom/davemorrissey/labs/subscaleview/ImageView
  */
 private const val THE_VIEWER_PHOTO_VIEW = "Luk/co/senab/photoview/PhotoView;"
 
+// Inspect the original drawable before matting it. Each extension checks its own flag.
+internal val stillImageHook = bytecodePatch {
+    dependsOn(sharedExtensionPatch)
+    execute {
+        val ai = "Lapp/morphe/extension/syncforreddit/ui/aipatterns/AiPatterns;"
+        Fingerprint(
+            definingClass = THE_VIEWER_PHOTO_VIEW,
+            name = "setImageDrawable",
+            parameters = listOf("Landroid/graphics/drawable/Drawable;"),
+            returnType = "V",
+        ).method.addInstructions(
+            0,
+            """
+                invoke-static/range { p0 .. p1 }, $ai->drawn(Ljava/lang/Object;Landroid/graphics/drawable/Drawable;)V
+                invoke-static/range { p1 .. p1 }, $EXTENSION_CLASS_DESCRIPTOR->$MATTED_METHOD
+                move-result-object  p1
+            """,
+        )
+
+        // **And the zooming view, which is what a large still is actually drawn in.** It is
+        // handed a file rather than a picture and decodes it for itself, so there is no drawable
+        // to wrap; what it has instead is a backdrop of its own, painted behind every tile and
+        // already the size of the picture, which is asked for where the picture needs one.
+        Fingerprint(
+            definingClass = THE_ZOOMING_VIEW,
+            name = "setImage",
+            parameters = listOf(AN_IMAGE_SOURCE, AN_IMAGE_SOURCE, A_VIEW_STATE),
+            returnType = "V",
+        ).method.addInstructions(
+            0,
+            """
+                invoke-static/range { p0 .. p1 }, $ai->seen(Ljava/lang/Object;Ljava/lang/Object;)V
+                invoke-static/range { p0 .. p1 }, $EXTENSION_CLASS_DESCRIPTOR->$BACKDROP_METHOD
+            """,
+        )
+    }
+}
+
 /**
  * Gives a backdrop to a picture that would otherwise be invisible.
  *
@@ -74,43 +112,5 @@ val transparentPicturesPatch = bytecodePatch(
             name = "isPatchIncluded",
         ).method.returnEarly(true)
 
-    }
-}
-
-// Inspect the original drawable before matting it. Each extension checks its own flag.
-internal val stillImageHook = bytecodePatch {
-    dependsOn(sharedExtensionPatch)
-    execute {
-        val ai = "Lapp/morphe/extension/syncforreddit/ui/aipatterns/AiPatterns;"
-        Fingerprint(
-            definingClass = THE_VIEWER_PHOTO_VIEW,
-            name = "setImageDrawable",
-            parameters = listOf("Landroid/graphics/drawable/Drawable;"),
-            returnType = "V",
-        ).method.addInstructions(
-            0,
-            """
-                invoke-static/range { p0 .. p1 }, $ai->drawn(Ljava/lang/Object;Landroid/graphics/drawable/Drawable;)V
-                invoke-static/range { p1 .. p1 }, $EXTENSION_CLASS_DESCRIPTOR->$MATTED_METHOD
-                move-result-object  p1
-            """,
-        )
-
-        // **And the zooming view, which is what a large still is actually drawn in.** It is
-        // handed a file rather than a picture and decodes it for itself, so there is no drawable
-        // to wrap; what it has instead is a backdrop of its own, painted behind every tile and
-        // already the size of the picture, which is asked for where the picture needs one.
-        Fingerprint(
-            definingClass = THE_ZOOMING_VIEW,
-            name = "setImage",
-            parameters = listOf(AN_IMAGE_SOURCE, AN_IMAGE_SOURCE, A_VIEW_STATE),
-            returnType = "V",
-        ).method.addInstructions(
-            0,
-            """
-                invoke-static/range { p0 .. p1 }, $ai->seen(Ljava/lang/Object;Ljava/lang/Object;)V
-                invoke-static/range { p0 .. p1 }, $EXTENSION_CLASS_DESCRIPTOR->$BACKDROP_METHOD
-            """,
-        )
     }
 }

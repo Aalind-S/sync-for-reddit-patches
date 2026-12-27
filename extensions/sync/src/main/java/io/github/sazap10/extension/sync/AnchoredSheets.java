@@ -22,6 +22,8 @@ import android.view.ViewTreeObserver;
 public final class AnchoredSheets {
     private static final int TAG_KEY = 0x5e7c0001;
 
+    public static boolean positionEnabled() { return false; }
+
     private AnchoredSheets() {
     }
 
@@ -30,6 +32,7 @@ public final class AnchoredSheets {
      * Positions the sheet before the next frame is drawn.
      */
     public static void position(final View sheet) {
+        if (!positionEnabled()) return;
         try {
             if (sheet == null || sheet.getTag(TAG_KEY) != null) return;
             final ViewTreeObserver observer = sheet.getViewTreeObserver();

@@ -28,7 +28,6 @@ import app.mix.extension.syncforreddit.web.WebUploads;
 @SuppressWarnings("unused")
 public final class MediaUploads {
     private static final String TAG = "MixSyncUpload";
-    private static final String VIDEO_NEW_COMMENT_ONLY = "Videos can only be added to a new comment.";
     private static final String VIDEO_NOT_ALLOWED = "This community doesn't allow videos in comments.";
     private static final String COMMENT_MEDIA_LIMIT = "A comment can contain only one video and no other media.";
     private static final String ACCOUNT_CHANGED = "The selected account changed during upload.";
@@ -44,7 +43,7 @@ public final class MediaUploads {
 
     public static boolean take(Context context, Uri uri, Response.Listener<String> done,
                                Response.ErrorListener failed) {
-        if (!enabled() || !commentEditor() || composeEditing) return false;
+        if (!enabled()) return false;
         String type;
         try {
             type = context.getContentResolver().getType(uri);
@@ -52,7 +51,15 @@ public final class MediaUploads {
             if (failed != null) failed.onErrorResponse(new VolleyError("Cannot read the selected file"));
             return true;
         }
+        if (type == null) type = android.webkit.MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(android.webkit.MimeTypeMap.getFileExtensionFromUrl(uri.toString())
+                        .toLowerCase(java.util.Locale.ROOT));
         if (type == null || !type.startsWith("video/")) return false;
+        // An editor can close while the picker is open. Never pass its video to Imgur.
+        if (!commentEditor() || composeEditing || !"video/mp4".equals(type)) {
+            if (failed != null) failed.onErrorResponse(new VolleyError("Select an MP4 in a new comment"));
+            return true;
+        }
         String account = CurrentAccount.name();
         String subreddit = composeSubreddit;
         View editor = composeView.get();
@@ -101,8 +108,11 @@ public final class MediaUploads {
         }
         composeSubreddit = subreddit;
     }
-    public static void editorPicker(Intent intent) {
-        if (commentEditor() && !composeEditing) intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/mp4"});
+    public static void editorPicker(Intent intent, boolean systemPicker) {
+        if (!enabled() || !commentEditor() || composeEditing) return;
+        // An image-only top-level type overrides EXTRA_MIME_TYPES on many pickers.
+        intent.setDataAndType(intent.getData(), systemPicker ? null : "*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/mp4"});
     }
 
     private static boolean commentEditor() {

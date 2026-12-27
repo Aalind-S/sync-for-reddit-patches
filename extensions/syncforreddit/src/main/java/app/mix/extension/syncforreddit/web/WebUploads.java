@@ -178,7 +178,7 @@ public final class WebUploads {
         if (status < 200 || status >= 300) throw new CommentUnconfirmed("HTTP " + status);
         Element created = Jsoup.parse(html).select("shreddit-comment[thingid]").first();
         String id = created == null ? "" : created.attr("thingid");
-        if (!id.startsWith("t1_") || id.length() < 4) throw new CommentUnconfirmed("No comment ID");
+        if (!id.matches("t1_[a-zA-Z0-9]+")) throw new CommentUnconfirmed("No comment ID");
         return id;
     }
 
@@ -203,6 +203,7 @@ public final class WebUploads {
 
     /** www.reddit.com refuses these reads for the WebView; the cookie session on the OAuth host answers them. */
     private static JSONObject thing(String fullname) throws IOException {
+        if (!fullname.matches("t1_[a-zA-Z0-9]+")) throw new IOException("Invalid parent comment");
         WebViewTransport.Result info = WebViewTransport.fetch(RedditWeb.OAUTH_BASE + "/api/info.json?raw_json=1&id="
                 + fullname, "GET", null, null, null, TIMEOUT_MS);
         if (info == null || info.status != 200) {
@@ -211,7 +212,9 @@ public final class WebUploads {
         try {
             JSONArray children = new JSONObject(info.body).getJSONObject("data").getJSONArray("children");
             if (children.length() == 0) throw new IOException("Reddit has no " + fullname.substring(0, 2));
-            return children.getJSONObject(0).getJSONObject("data");
+            JSONObject row = children.getJSONObject(0).getJSONObject("data");
+            if (!fullname.equals(row.optString("name"))) throw new IOException("Unexpected comment identity");
+            return row;
         } catch (JSONException error) {
             throw new IOException("Reddit info was not usable", error);
         }

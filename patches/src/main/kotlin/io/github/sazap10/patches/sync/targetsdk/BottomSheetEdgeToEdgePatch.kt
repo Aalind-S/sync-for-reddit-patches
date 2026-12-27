@@ -1,6 +1,8 @@
 package io.github.sazap10.patches.sync.targetsdk
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.util.returnEarly
+import app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.sheet.edgeToEdgeInsetsFingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
@@ -12,26 +14,12 @@ import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 
 private const val BOTTOM_SHEET_BEHAVIOR = "Lcom/google/android/material/bottomsheet/BottomSheetBehavior;"
 private const val ANCHORED_SHEETS = "Lio/github/sazap10/extension/sync/AnchoredSheets;"
-private const val EDGE_TO_EDGE_CALLBACK = "Lcom/google/android/material/bottomsheet/BottomSheetDialog\$EdgeToEdgeCallback;"
-
 /** BottomSheetBehavior.from(View). Used to resolve the obfuscated CoordinatorLayout.LayoutParams names. */
 internal object BottomSheetBehaviorFromFingerprint : Fingerprint(
     definingClass = BOTTOM_SHEET_BEHAVIOR,
     returnType = BOTTOM_SHEET_BEHAVIOR,
     parameters = listOf("Landroid/view/View;"),
     strings = listOf("The view is not associated with BottomSheetBehavior"),
-)
-
-/** The OnApplyWindowInsetsListener that BottomSheetDialog installs on the sheet when edge-to-edge is enabled. */
-internal object BottomSheetDialogInsetsListenerFingerprint : Fingerprint(
-    parameters = listOf("Landroid/view/View;", "L"),
-    custom = { method, classDef ->
-        classDef.type.startsWith("Lcom/google/android/material/bottomsheet/BottomSheetDialog$") &&
-            method.implementation?.instructions?.any {
-                it.opcode == Opcode.NEW_INSTANCE &&
-                    ((it as ReferenceInstruction).reference as TypeReference).type == EDGE_TO_EDGE_CALLBACK
-            } == true
-    },
 )
 
 /**
@@ -52,7 +40,7 @@ internal object BottomSheetDialogInsetsListenerFingerprint : Fingerprint(
  * CoordinatorLayout now covers the toolbar. For sheets without a behavior, the listener also asks [ANCHORED_SHEETS]
  * to set the sheet's top margin to the toolbar's bottom edge, measured in the dialog's coordinate space.
  */
-internal val bottomSheetEdgeToEdgePatch = patch(
+internal val sheetInsetsHook = patch(
     description = "Fixes Sync's toolbar-anchored sheets under enforced edge-to-edge.",
 ) {
     dependsOn(io.github.sazap10.patches.sync.shared.syncRuntime)
@@ -68,7 +56,11 @@ internal val bottomSheetEdgeToEdgePatch = patch(
         } ?: throw PatchException("LayoutParams.getBehavior() not found in BottomSheetBehavior.from()")
         val behaviorType = getBehavior.returnType
 
-        BottomSheetDialogInsetsListenerFingerprint.method.apply {
+        edgeToEdgeInsetsFingerprint.method.apply {
+            val registers = implementation!!.registerCount
+            check(registers in 5..16 && (accessFlags and com.android.tools.smali.dexlib2.AccessFlags.STATIC.value) == 0) {
+                "Unexpected bottom sheet listener register layout"
+            }
             // p1 is the sheet view and p2 the insets. v0 and v1 are not live at the start of the method.
             addInstructionsWithLabels(
                 0,
@@ -89,5 +81,13 @@ internal val bottomSheetEdgeToEdgePatch = patch(
                 ExternalLabel("apply", implementation!!.instructions.first()),
             )
         }
+    }
+}
+
+internal val bottomSheetEdgeToEdgePatch = patch {
+    dependsOn(sheetInsetsHook)
+    execute {
+        Fingerprint(definingClass = ANCHORED_SHEETS, name = "positionEnabled",
+            parameters = emptyList(), returnType = "Z").method.returnEarly(true)
     }
 }

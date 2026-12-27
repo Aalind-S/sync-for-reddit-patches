@@ -35,7 +35,15 @@ public final class PhotoPicker {
 
     private PhotoPicker() {}
 
-    /** Overridden by the patch. */
+    /** Apply the editor media filter after choosing the actual picker. */
+    public static Intent forEditor(Intent asked) {
+        Intent picker = instead(asked);
+        if (picker != null) {
+            app.mix.extension.syncforreddit.upload.MediaUploads.editorPicker(picker, picker != asked);
+        }
+        return picker;
+    }
+
     public static boolean isPatchIncluded() {
         return false;
     }
