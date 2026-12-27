@@ -22,7 +22,7 @@ public final class GifVideos {
     private static final Map<String, Entry> POSTS = bounded();
     private static Map<String, Entry> bounded() {
         return new LinkedHashMap<String, Entry>(64, 0.75f, true) {
-            @Override protected boolean removeEldestEntry(Map.Entry<String, Entry> eldest) {
+            @Override protected boolean removeEldestEntry(Map.Entry<String, GifVideos.Entry> eldest) {
                 return size() > 500;
             }
         };

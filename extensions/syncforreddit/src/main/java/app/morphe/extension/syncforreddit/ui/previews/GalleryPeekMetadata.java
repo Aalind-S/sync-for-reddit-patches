@@ -22,7 +22,7 @@ final class GalleryPeekMetadata {
         Entry(List<String> pictures) { this.pictures = Collections.unmodifiableList(pictures); }
     }
     private static final Map<String, Entry> GALLERIES = new LinkedHashMap<String, Entry>(32, .75f, true) {
-        @Override protected boolean removeEldestEntry(Map.Entry<String, Entry> eldest) { return size() > 128; }
+        @Override protected boolean removeEldestEntry(Map.Entry<String, GalleryPeekMetadata.Entry> eldest) { return size() > 128; }
     };
 
     @Nullable static List<String> get(String id) {

@@ -13,6 +13,7 @@ import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import com.android.volley.VolleyError;
+import org.json.JSONException;
 import org.json.JSONObject;
 import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
@@ -71,7 +72,7 @@ public final class SubredditRestrictionView {
             notices.put(posts, new WeakReference<>(notice));
             notice.attach();
             return true;
-        } catch (RuntimeException | LinkageError ignored) {
+        } catch (JSONException | RuntimeException | LinkageError ignored) {
             hide(posts);
             return false;
         }

@@ -6,6 +6,7 @@
 package app.unified.compat
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.PatchException
+import app.morphe.patches.util.requireExtensionMethods
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.extensions.InstructionExtensions.removeInstructions
@@ -132,7 +133,7 @@ val skipSyncRetiredMediaHosts = bytecodePatch(
         }
 
         // All layouts verified; edit.
-        app.morphe.patches.util.requireExtensionMethods("$RETIRED->skipGfycat()Z")
+        requireExtensionMethods("$RETIRED->skipGfycat()Z")
         gfycatClassifier.addInstructionsWithLabels(0, """
             invoke-static {}, $RETIRED->skipGfycat()Z
             move-result v0
