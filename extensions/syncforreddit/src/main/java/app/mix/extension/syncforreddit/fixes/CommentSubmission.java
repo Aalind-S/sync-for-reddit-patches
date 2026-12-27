@@ -10,10 +10,13 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import com.android.volley.NetworkResponse;
+
 import app.mix.extension.reddit.Diagnostics;
 
 @SuppressWarnings("unused")
 public final class CommentSubmission {
+    public static final String POSTED_HEADER = "X-Mix-Comment-Posted";
     public static final String VIDEO_UNCONFIRMED = "Couldn't confirm video comment submission";
     private static final String LOG_TAG = "MixCommentSubmission";
 
@@ -28,6 +31,10 @@ public final class CommentSubmission {
         } catch (JSONException ignored) {
             return false;
         }
+    }
+
+    public static boolean posted(NetworkResponse response) {
+        return response.headers != null && "true".equals(response.headers.get(POSTED_HEADER));
     }
 
     public static boolean unconfirmed(int type, String message) {

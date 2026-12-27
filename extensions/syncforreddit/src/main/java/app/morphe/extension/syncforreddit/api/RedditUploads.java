@@ -103,6 +103,7 @@ public final class RedditUploads {
         if (context == null || picture == null || done == null) {
             return false;
         }
+        if (app.mix.extension.syncforreddit.upload.MediaUploads.take(context, picture, done, failed)) return true;
         if (RedditCredentials.asTheReader() == null) {
             // The account's own token has not been seen, so there is nothing to upload as.
             Logger.printInfo(() -> "upload: nothing to ask Reddit with, leaving it to the app");

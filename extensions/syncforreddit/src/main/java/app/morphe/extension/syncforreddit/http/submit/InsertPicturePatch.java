@@ -93,6 +93,8 @@ public class InsertPicturePatch extends PatchedditInterceptor {
         }
         String form = new String(sent, StandardCharsets.UTF_8);
         String written = Forms.valueOf(form, "text");
+        Response video = app.mix.extension.syncforreddit.upload.VideoComments.submit(request, written, Forms.valueOf(form, "thing_id"));
+        if (video != null) return video;
         if (written == null || !written.contains(RedditUploads.BUCKET)) {
             return chain.proceed(request);
         }
