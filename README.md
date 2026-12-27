@@ -1,4 +1,4 @@
-# Sync Unified 1.10.0-rc.1
+# Sync Unified 1.10.0-rc.2
 
 Independent patch collection compatible with Morphe for Sync for Reddit Free v23.06.30-13:39 (com.laurencedawson.reddit_sync). See PATCHES.md for 157 catalog entries (150 enabled, 7 opt-in). The expanded default selection is based on an earlier multi-bundle configuration; on-device behavior remains unverified. Individual modules may still declare Pro or Dev. The combined feature set targets Free.
 
@@ -19,6 +19,12 @@ This app uses code from Morphe. To learn more, visit http://morphe.software
 This app uses code from Patcheddit. To learn more, visit https://reddit.com/r/patcheddit
 
 See [original authors and projects](CREDITS.md), [GPL version 3](LICENSE), [copyrights](COPYRIGHT) and [additional notices](NOTICE). Sync Unified is an independent project compatible with Morphe. It has no affiliation with Reddit, Sync developer Laurence Dawson or the upstream teams.
+
+## Version 1.10.0-rc.2
+
+- Replaces the separate Sync Up and Sync extras entries with **Settings → Morphe Settings**. Existing preference keys and specialized pages carry across.
+- Adds 23 in-app feature switches for installed patches, covering media and uploads, feed presentation, archive access, and interface behavior. Existing initial behavior and patch defaults are preserved.
+- Documents the settings review for all 157 patches. APK application and phone testing are pending. [Settings audit and test checklist](https://github.com/Siddanthh/sync-for-reddit-patches/blob/v1.10.0-rc.2/review/Morphe-settings.md)
 
 ## Version 1.10.0-rc.1
 
