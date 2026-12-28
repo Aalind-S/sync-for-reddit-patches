@@ -7,6 +7,8 @@
 
 package app.mix.extension.reddit;
 
+import static app.mix.extension.reddit.ArchiveLookupFailure.HTTP_TIMEOUT;
+
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Uri;
@@ -41,7 +43,6 @@ public final class ArcticShiftApi {
     private static final String LOG_TAG = "MixArchive";
     private static final String HOST = "arctic-shift.photon-reddit.com";
     private static final String BASE_URL = "https://" + HOST + "/api/";
-    private static final int HTTP_TIMEOUT = 422;
     private static final int LISTING_RETRIES = Integer.parseInt(ArchivePolicy.listingRetries());
     private static final int FIRST_RETRY_DELAY_MS = 500;
     private static final long NOTICE_INTERVAL_MS = 10 * 60_000L;
@@ -55,17 +56,10 @@ public final class ArcticShiftApi {
     private ArcticShiftApi() {
     }
 
-    public static final class LookupFailure extends IOException {
-        public final int statusCode;
-
-        private LookupFailure(int statusCode) {
-            super("Arctic Shift HTTP " + statusCode);
-            this.statusCode = statusCode;
-        }
-
-        public boolean isTimeout() {
-            return statusCode == HTTP_TIMEOUT;
-        }
+    private enum LookupMode {
+        LISTING,
+        AUTOMATIC_BATCH,
+        MANUAL_BATCH
     }
 
     public static boolean isArchiveUrl(String url) {
@@ -105,9 +99,11 @@ public final class ArcticShiftApi {
         List<String> ordered = new ArrayList<>(unique);
         for (int start = 0; start < ordered.size(); start += 500) {
             List<String> batch = ordered.subList(start, Math.min(start + 500, ordered.size()));
-            Map<String, JSONObject> records = sharedBatch(kind, fields, userAgent, scope, batch, false);
-            if (records == null) return null;
-            found.putAll(records);
+            try {
+                found.putAll(sharedBatch(kind, fields, userAgent, scope, batch, false));
+            } catch (ArchiveLookupFailure unavailable) {
+                return null;
+            }
         }
         JSONArray data = new JSONArray();
         for (String id : unique) {
@@ -145,7 +141,6 @@ public final class ArcticShiftApi {
             try {
                 own.run();
                 Map<String, JSONObject> records = await(own);
-                if (records == null) return null;
                 for (String id : missing) found.put(id, copyRecord(records.get(id)));
             } finally {
                 synchronized (flights) {
@@ -157,7 +152,6 @@ public final class ArcticShiftApi {
         if (!joined.isEmpty()) Diagnostics.trace(LOG_TAG, "archive " + kind + " joined=" + joined.size());
         for (Map.Entry<String, FutureTask<Map<String, JSONObject>>> entry : joined.entrySet()) {
             Map<String, JSONObject> records = await(entry.getValue());
-            if (records == null) return null;
             String id = entry.getKey();
             found.put(id, copyRecord(records.get(id)));
         }
@@ -189,8 +183,8 @@ public final class ArcticShiftApi {
         if (fields != null) url += "&fields=" + Uri.encode(fields, ",");
         // ID batches already have independent positive and negative TTLs in ArchiveRecords.
         // A cached partial response must never extend the lifetime of a missing ID.
-        JSONArray data = get(url, userAgent, 0, false, !fresh);
-        if (data == null) return null;
+        JSONArray data = get(url, userAgent, 0,
+                fresh ? LookupMode.MANUAL_BATCH : LookupMode.AUTOMATIC_BATCH);
         Map<String, JSONObject> fetched = new HashMap<>();
         for (String id : missing) fetched.put(id, null);
         for (int i = 0; i < data.length(); i++) {
@@ -237,7 +231,7 @@ public final class ArcticShiftApi {
     }
 
     private static JSONArray get(String url, String userAgent, int retries) throws Exception {
-        return get(url, userAgent, retries, true, true);
+        return get(url, userAgent, retries, LookupMode.LISTING);
     }
 
     public static JSONObject cachedComment(String id) {
@@ -255,14 +249,7 @@ public final class ArcticShiftApi {
     }
 
     private static JSONObject retryRecord(String kind, String id, String agent) throws Exception {
-        Map<String, JSONObject> response = sharedBatch(kind, null, agent, kind,
-                Collections.singletonList(id), true);
-        if (response == null) {
-            // An explicit lookup can join a failed automatic request.
-            if (ArcticShiftRateLimit.isThrottled()) throw new LookupFailure(429);
-            throw new IOException("Archive lookup failed");
-        }
-        return response.get(id);
+        return sharedBatch(kind, null, agent, kind, Collections.singletonList(id), true).get(id);
     }
 
     private static JSONObject readResponse(HttpURLConnection connection, int limit) throws Exception {
@@ -305,14 +292,16 @@ public final class ArcticShiftApi {
     }
 
     private static JSONArray get(String url, String userAgent, int retries,
-                                 boolean cacheResponse, boolean automatic) throws Exception {
+                                 LookupMode mode) throws Exception {
+        boolean batch = mode != LookupMode.LISTING;
+        boolean automatic = mode != LookupMode.MANUAL_BATCH;
         URL endpoint = new URL(url);
         if (!"https".equalsIgnoreCase(endpoint.getProtocol())
                 || !HOST.equalsIgnoreCase(endpoint.getHost())
                 || (endpoint.getPort() != -1 && endpoint.getPort() != 443)
                 || endpoint.getUserInfo() != null || !endpoint.getPath().startsWith("/api/"))
             throw new IOException("Unexpected archive endpoint");
-        byte[] cached = cacheResponse ? ArchiveResponseCache.RESPONSES.get(url) : null;
+        byte[] cached = batch ? null : ArchiveResponseCache.RESPONSES.get(url);
         if (cached != null) {
             try {
                 JSONArray data = new JSONObject(new String(cached, StandardCharsets.UTF_8)).optJSONArray("data");
@@ -323,8 +312,8 @@ public final class ArcticShiftApi {
         }
         for (int attempt = 0; ; attempt++) {
             if (ArcticShiftRateLimit.isThrottled()) {
-                if (!automatic) throw new LookupFailure(429);
-                notifyFailure(429, true);
+                notifyFailure(429, automatic);
+                if (batch) throw new ArchiveLookupFailure(429);
                 return null;
             }
             HttpURLConnection connection = null;
@@ -347,22 +336,24 @@ public final class ArcticShiftApi {
                     JSONObject json = readResponse(connection, limit);
                     JSONArray data = json.optJSONArray("data");
                     if (data == null) {
-                        if (!automatic) throw new IOException("Invalid archive response");
+                        if (batch) throw new ArchiveLookupFailure(0);
                         notifyFailure(0, true);
                     }
-                    if (cacheResponse && data != null) ArchiveResponseCache.RESPONSES.put(url,
+                    if (!batch && data != null) ArchiveResponseCache.RESPONSES.put(url,
                             json.toString().getBytes(StandardCharsets.UTF_8),
                             data.length() == 0 ? ArchivePolicy.MISS_MS : ArchivePolicy.HIT_MS);
                     return data;
                 }
                 Log.w(LOG_TAG, "Arctic Shift HTTP " + status + " at " + endpoint.getPath());
                 if (status != HTTP_TIMEOUT || attempt >= retries) {
-                    if (!automatic) throw new LookupFailure(status);
+                    if (batch) throw new ArchiveLookupFailure(status);
                     notifyFailure(status, true);
                     return null;
                 }
             } catch (IOException | org.json.JSONException failure) {
-                notifyFailure(0, automatic);
+                int status = failure instanceof ArchiveLookupFailure
+                        ? ((ArchiveLookupFailure) failure).statusCode() : 0;
+                notifyFailure(status, automatic);
                 throw failure;
             } finally {
                 if (connection != null) connection.disconnect();
