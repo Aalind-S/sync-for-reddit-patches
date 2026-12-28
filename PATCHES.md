@@ -91,7 +91,7 @@ Source-level defaults. In-app settings and dependency selection can change behav
 | Keep transparency in a picture | Sync Up | true | Draws the transparent parts of a picture opened in the viewer as the background behind it rather than as white. |
 | Keep your place in a feed | Sync Up | true | Returns a feed to the post you were on rather than to the top, where posts have been cleared out of the cache while you were reading. |
 | Keyword filter matching | Mix | true | Adds whole-word, regex, case-sensitive and loose matching to keyword filters, with per-filter toggles and bulk editing. |
-| Label AI pictures | Sync Up + Unified | false | Check image patterns locally. Online checks require separate configuration. |
+| Label AI pictures | Sync Up + Unified | true | Checks image patterns locally and can be turned off in Morphe Settings. Online checks require separate configuration. |
 | Let Android say what was copied | Sync Up | true | Drops Sync's own message after copying something on Android 13 and later, which show their own. |
 | Lists of painted and tagged users | Sync Up | true | Adds pages to the Comments settings listing the users you have painted and tagged, where each can be searched for, changed, or removed. |
 | Load full-size ImgBB pictures | Sync Up | true | Requests the full-size ImgBB image instead of its blurry thumbnail. |
@@ -158,7 +158,7 @@ Source-level defaults. In-app settings and dependency selection can change behav
 | Unblock Imgur | Sync Up | true | Loads Imgur media through DuckDuckGo, Rimgo or a custom proxy. |
 | Unlock 90 or 120 Hz where Sync is held at 60 | Sync Up | true | For phones that keep apps at 60 Hz unless they ask for more: Sync asks for the screen's highest refresh rate. Phones that already run it faster see no change. |
 | Unlock Sync Ultra | Sync Up | true | Turns on the Sync Ultra features that work on the device alone, and removes the offers to buy it. |
-| Upload MP4 videos in comments | Mix + Unified | false | Attach one MP4 to a new comment with a matching Reddit web session. |
+| Upload MP4 videos in comments | Mix + Unified | true | Attach one MP4 to a new comment with a matching Reddit web session. |
 | Upload pictures to Reddit | Sync Up | true | Uploads a picture to Reddit, which hosts them itself, rather than to Imgur, whether it is being posted or written into a comment. |
 | Use /user/ endpoint | Sync Up + Patcheddit | true | Repairs profile paths and isolates profile objects from the Premium Boolean cache. |
 | Use Reddit web session | Mix | true | Keeps a Reddit website session per account for features the app's API access cannot reach, and retries requests Reddit blocks through it. |

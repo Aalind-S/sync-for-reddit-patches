@@ -213,9 +213,10 @@ public final class AiPatterns {
      */
     public static void seen(Object view, Object source) {
         try {
-            if (!isPatchIncluded() || !(view instanceof View) || source == null) return;
+            if (!isPatchIncluded() || !(view instanceof View)) return;
             View it = (View) view;
             forget(it);
+            if (source == null || !AiSettings.enabled()) return;
             Bitmap bitmap = asked(source, "getBitmap", Bitmap.class);
             if (bitmap != null) {
                 considerBitmap(it, bitmap);
@@ -239,6 +240,7 @@ public final class AiPatterns {
             if (!isPatchIncluded() || !(view instanceof View)) return;
             View it = (View) view;
             forget(it);
+            if (!AiSettings.enabled()) return;
             if (drawable instanceof BitmapDrawable) {
                 Bitmap bitmap = ((BitmapDrawable) drawable).getBitmap();
                 if (bitmap != null) considerBitmap(it, bitmap);
@@ -320,6 +322,11 @@ public final class AiPatterns {
     private static void watch(View view) {
         if (watched.containsKey(view)) return;
         watched.put(view, Boolean.TRUE);
+        WeakReference<View> owner = new WeakReference<>(view);
+        SyncUpSettings.whenChanged(AiSettings.ENABLED, view, () -> MAIN.post(() -> {
+            View shown = owner.get();
+            if (shown != null && !AiSettings.enabled()) forget(shown);
+        }));
         Rect seen = new Rect();
         ViewTreeObserver.OnPreDrawListener onScreen = () -> {
             Shown picture = current(view);
@@ -362,6 +369,10 @@ public final class AiPatterns {
     /** Puts the panel's rows, and the pill, in step with where the picture's checks stand. */
     private static void render(View view, Shown picture) {
         if (current(view) != picture) return;
+        if (!AiSettings.enabled()) {
+            forget(view);
+            return;
+        }
         Known known = picture.known();
         boolean found = isFound(known);
         Context context = view.getContext();
@@ -455,7 +466,7 @@ public final class AiPatterns {
     // Checking on the phone, one at a time
 
     private static void runOnPhone(View view, Shown picture, boolean deep, boolean tapped) {
-        if (picture.quickBusy || picture.deepBusy) return;
+        if (!AiSettings.enabled() || picture.quickBusy || picture.deepBusy) return;
         picture.tappedBusy = tapped;
         if (deep) {
             picture.deepBusy = true;
@@ -494,7 +505,7 @@ public final class AiPatterns {
         }
         if (job == null) return;
         Shown picture = job.picture;
-        if (!job.wanted()) {
+        if (!AiSettings.enabled() || !job.wanted()) {
             settleStopped(job);
             return;
         }
@@ -644,7 +655,9 @@ public final class AiPatterns {
         WeakReference<View> held = new WeakReference<>(view);
         NET.execute(() -> {
             try {
+                if (!service.equals(AiSettings.service())) return;
                 Upload upload = picture.bytes.read();
+                if (!service.equals(AiSettings.service())) return;
                 OnlineCheck.Verdict verdict = OnlineCheck.ask(app, service, upload.bytes,
                         upload.mime);
                 Logger.printInfo(() -> "ai patterns: " + OnlineCheck.named(service) + " on "

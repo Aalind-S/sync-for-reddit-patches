@@ -4,7 +4,7 @@
 
 **Feature switches** appears if at least one participating patch is installed. Each of the 23 switches is registered by the patch it controls. Initial values preserve existing behavior. Manual archive history defaults to the value selected at patch time until the reader chooses otherwise. The controls use the active Sync account’s preferences.
 
-Turning off Reddit picture uploads sends new selections to Sync’s original route. Already staged Reddit pictures can still submit. Turning off MP4 comments blocks existing video drafts from submitting while the switch is off. The optional MP4 and AI patches must still be selected when patching.
+Turning off Reddit picture uploads sends new selections to Sync’s original route. Already staged Reddit pictures can still submit. Turning off MP4 comments blocks existing video drafts from submitting while the switch is off. MP4 uploads and AI picture labels are selected by default. In **AI pictures**, turn off **Label AI pictures** to stop labels and both kinds of checks. Online checks default to off.
 
 Close and reopen existing viewers, feeds and threads after changing presentation settings. Restart Sync after changing the refresh-rate preference. Some media or archive requests already under way can finish.
 
@@ -97,7 +97,7 @@ Close and reopen existing viewers, feeds and threads after changing presentation
 | Keep transparency in a picture | Keep as a patch selection. It repairs an existing path, renders content the app would otherwise miss, or works with a shared hook. |
 | Keep your place in a feed | New switch in Feature switches. Remember your place in feeds. |
 | Keyword filter matching | Matching controls on Filters. |
-| Label AI pictures | Local and online check modes. |
+| Label AI pictures | Master switch for labels and all checks, plus local and online check modes. |
 | Let Android say what was copied | Use the existing app action, Android permission control, or menu. |
 | Lists of painted and tagged users | Paints and tags management. |
 | Load full-size ImgBB pictures | Keep as a patch selection. It repairs an existing path, renders content the app would otherwise miss, or works with a shared hook. |

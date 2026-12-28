@@ -24,6 +24,8 @@ import app.morphe.extension.syncforreddit.ui.feedback.record.OnScreen;
  */
 public final class AiSettings {
 
+    static final String ENABLED = "sync_up_ai_enabled";
+
     /** Which online service is asked: NONE, {@link OnlineCheck#OPENAI}, or GOOGLE. */
     static final String ONLINE = "sync_up_ai_online";
     static final String NONE = "none";
@@ -43,8 +45,16 @@ public final class AiSettings {
         return false;
     }
 
-    /** The service chosen, or NONE. */
+    static boolean enabled() {
+        return isPatchIncluded() && SyncUpSettings.flag(ENABLED, true);
+    }
+
+    /** The service available for new requests. */
     static String service() {
+        return enabled() ? configuredService() : NONE;
+    }
+
+    private static String configuredService() {
         String chosen = SyncUpSettings.word(ONLINE, NONE);
         return OnlineCheck.OPENAI.equals(chosen) || OnlineCheck.GOOGLE.equals(chosen)
                 ? chosen : NONE;
@@ -77,7 +87,7 @@ public final class AiSettings {
 
     /** Only the rows for the service chosen are shown. */
     private static void showWhatApplies(pa.d screen) {
-        String chosen = service();
+        String chosen = configuredService();
         Preference when = screen.y(ONLINE_WHEN);
         Preference openai = screen.y(OnlineCheck.OPENAI_KEY);
         Preference google = screen.y(OnlineCheck.GOOGLE_ACCOUNT);

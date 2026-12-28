@@ -42,7 +42,7 @@ private const val COMMENT_SUBMISSION = "Lapp/mix/extension/syncforreddit/fixes/C
 val videoCommentsPatch = patch(
     name = "Upload MP4 videos in comments",
     description = "Attach one MP4 to a new comment using the selected account's Reddit web session.",
-    default = false,
+    default = true,
 ) {
     compatibleWith(COMPATIBILITY_SYNC)
     dependsOn(featureSwitch(

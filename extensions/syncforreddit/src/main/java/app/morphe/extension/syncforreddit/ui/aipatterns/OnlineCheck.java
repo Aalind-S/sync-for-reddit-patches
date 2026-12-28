@@ -269,6 +269,7 @@ final class OnlineCheck {
     private static JSONObject send(HttpURLConnection http, byte[] body, String who)
             throws IOException {
         try {
+            if (!AiSettings.enabled()) throw new Refused("AI picture checks are off");
             http.setFixedLengthStreamingMode(body.length);
             try (OutputStream out = http.getOutputStream()) {
                 out.write(body);

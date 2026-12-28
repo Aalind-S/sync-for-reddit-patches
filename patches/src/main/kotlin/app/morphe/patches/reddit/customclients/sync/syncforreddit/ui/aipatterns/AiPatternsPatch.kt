@@ -20,6 +20,7 @@ private const val DRAWN = "drawn(Ljava/lang/Object;Landroid/graphics/drawable/Dr
 private const val SETTLE = "settle(Lpa/d;)V"
 
 private const val BUNDLED = "sync_up_ai_patterns"
+private const val ENABLED = "sync_up_ai_enabled"
 private const val ON_PHONE = "sync_up_ai_check"
 private const val ONLINE = "sync_up_ai_online"
 private const val ONLINE_WHEN = "sync_up_ai_online_when"
@@ -44,6 +45,7 @@ private val ONLINE_WHEN_CHOICES = listOf(
 private const val PREFERENCES = "com.laurencedawson.reddit_sync.ui.preferences"
 private const val CATEGORY_HEADER = "$PREFERENCES.defaults.CategoryHeaderPreference"
 private const val LIST = "$PREFERENCES.defaults.SyncListPreference"
+private const val CHECKBOX = "$PREFERENCES.defaults.SyncCheckBoxPreference"
 private const val ROW = "$PREFERENCES.defaults.SyncPreference"
 
 private fun bundled(name: String) =
@@ -92,7 +94,7 @@ private val aiPatternsResourcesPatch = resourcePatch(
         GatheredSettings.gather(
             "AI pictures",
             "When pictures are checked for signs of AI, on the phone or online",
-            ours = listOf(ON_PHONE, ONLINE, ONLINE_WHEN, OPENAI_KEY, GOOGLE_ACCOUNT),
+            ours = listOf(ENABLED, ON_PHONE, ONLINE, ONLINE_WHEN, OPENAI_KEY, GOOGLE_ACCOUNT),
             icon = "outline_image_24",
         )
         document("res/xml/cat_images.xml").use { document ->
@@ -104,9 +106,19 @@ private val aiPatternsResourcesPatch = resourcePatch(
             fun row(type: String, attributes: Map<String, String>) {
                 document.createElement(type).let { row ->
                     attributes.forEach { (name, value) -> row.setAttribute(name, value) }
+                    if (attributes["android:key"] != ENABLED) row.setAttribute("android:dependency", ENABLED)
                     category.appendChild(row)
                 }
             }
+            row(
+                CHECKBOX,
+                mapOf(
+                    "android:key" to ENABLED,
+                    "android:title" to "Label AI pictures",
+                    "android:summary" to "Turn off AI labels and all local and online image checks.",
+                    "android:defaultValue" to "true",
+                ),
+            )
             row(
                 LIST,
                 mapOf(
@@ -190,7 +202,7 @@ val aiPatternsPatch = bytecodePatch(
     description = "Labels a picture in the viewer that carries the pattern Google's or " +
         "OpenAI's image models leave, checked on the phone, and optionally asks OpenAI or " +
         "Google on your own account.",
-    default = false,
+    default = true,
 ) {
     category("2. Media")
     dependsOn(app.unified.credits.attributionPatch, app.mix.patches.reddit.sync.shared.settingsRowsHook,

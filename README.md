@@ -1,6 +1,6 @@
 # Sync Unified 1.10.0-rc.2
 
-Independent patch collection compatible with Morphe for Sync for Reddit Free v23.06.30-13:39 (com.laurencedawson.reddit_sync). See PATCHES.md for 157 catalog entries (150 enabled, 7 opt-in). The expanded default selection is based on an earlier multi-bundle configuration; on-device behavior remains unverified. Individual modules may still declare Pro or Dev. The combined feature set targets Free.
+Independent patch collection compatible with Morphe for Sync for Reddit Free v23.06.30-13:39 (com.laurencedawson.reddit_sync). See PATCHES.md for 157 catalog entries (152 enabled, 5 opt-in). The expanded default selection is based on an earlier multi-bundle configuration; on-device behavior remains unverified. Individual modules may still declare Pro or Dev. The combined feature set targets Free.
 
 ## Downloads
 
@@ -10,7 +10,7 @@ A successful main-branch build publishes a release for a new version in `gradle.
 
 ## In-app settings
 
-Open **Settings → Morphe Settings** to find the controls for your installed patches. **Feature switches** lets you change supported enhancements inside Sync. Existing account preferences carry across. Morphe still manages which patches are included in the APK.
+Open **Settings → Morphe Settings** to find the controls for your installed patches. **Feature switches** lets you change supported enhancements inside Sync. Existing account preferences carry across. Morphe still manages which patches are included in the APK. MP4 comment uploads and AI picture labels are selected by default. Turn them off in **Feature switches → MP4 uploads in new comments** and **AI pictures → Label AI pictures**, respectively. Online image checks require separate configuration and default to off.
 
 ## Credits and licensing
 
