@@ -23,7 +23,10 @@ public final class SyncUpSettings {
 
     /** @return What the checkbox with this key is set to. */
     public static boolean flag(String key, boolean fallback) {
-        SharedPreferences settings = store();
+        return flag(store(), key, fallback);
+    }
+
+    static boolean flag(SharedPreferences settings, String key, boolean fallback) {
         if (settings == null) {
             return fallback;
         }
@@ -82,7 +85,10 @@ public final class SyncUpSettings {
      * a style is read back by name rather than as a number.
      */
     public static String word(String key, String fallback) {
-        SharedPreferences settings = store();
+        return word(store(), key, fallback);
+    }
+
+    static String word(SharedPreferences settings, String key, String fallback) {
         if (settings == null) {
             return fallback;
         }

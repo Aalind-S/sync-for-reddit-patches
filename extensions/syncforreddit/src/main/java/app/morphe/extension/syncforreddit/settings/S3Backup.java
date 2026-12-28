@@ -79,6 +79,8 @@ public final class S3Backup {
     private static final String ASKING = "PreferencesBackupFragment";
     private static final String RESTORE_TARGET_CHANGED =
             "The active account or settings file changed. Open Restore from S3 again.";
+    private static final String BACKUP_TARGET_CHANGED =
+            "The active account or settings file changed. Start the S3 backup again.";
 
     /** Our own file, holding when the last automatic one went and whether it failed. */
     private static final String STATE = "sync_up_s3_state";
@@ -124,8 +126,12 @@ public final class S3Backup {
         return whose == null ? SIGNED_OUT : whose;
     }
 
-    private static String keyFor(Date when, boolean sealed) {
-        return S3Settings.folder() + "/" + accountFolder() + "/" + PREFIX
+    static S3BackupAccount<SharedPreferences> captureAccount() {
+        return new S3BackupAccount<>(accountFolder(), t7.z.g(ASKING));
+    }
+
+    private static String keyFor(String prefix, Date when, boolean sealed) {
+        return prefix + PREFIX
                 + new SimpleDateFormat(STAMP, Locale.US).format(when)
                 + (sealed ? SEALED : PLAIN);
     }
@@ -181,9 +187,16 @@ public final class S3Backup {
     /**
      * Writes one backup into the bucket.
      *
-     * @return The key it was written under.
+     * @return The key it was written under, or null if the active account changed before sending.
      */
-    private static String send(String text) throws Exception {
+    @Nullable
+    private static String send(S3BackupAccount<SharedPreferences> source) throws Exception {
+        SharedPreferences preferences = currentStore(source);
+        if (preferences == null) return null;
+        int keeping = AutoBackup.keep(preferences);
+        String text = AutoBackup.asText(preferences);
+        String folder = S3Settings.folder();
+        String prefix = source.prefix(folder);
         S3Client client = S3Client.fromSettings();
         byte[] body = text.getBytes(StandardCharsets.UTF_8);
         String passphrase = S3Settings.passphrase();
@@ -191,11 +204,12 @@ public final class S3Backup {
         if (sealing) {
             body = S3Crypt.encrypt(body, passphrase);
         }
-        String key = keyFor(new Date(), sealing);
+        String key = keyFor(prefix, new Date(), sealing);
+        if (currentStore(source) == null) return null;
         client.put(key, body, sealing ? "application/octet-stream" : "text/plain; charset=utf-8");
         Logger.printInfo(() -> "s3: sent a backup of " + text.length() + " characters"
                 + (sealing ? ", encrypted" : ""));
-        prune(client);
+        prune(client, folder, source, keeping);
         return key;
     }
 
@@ -206,17 +220,15 @@ public final class S3Backup {
      * keeping every one. Only this account's, and only what is named exactly as a backup:
      * whatever else is in the bucket is the reader's own business.
      */
-    private static void prune(S3Client client) {
-        int keeping = AutoBackup.keep();
-        if (keeping <= 0) {
-            return;
-        }
+    private static void prune(S3Client client, String folder, S3BackupAccount<SharedPreferences> source,
+                              int keeping) {
+        if (keeping <= 0) return;
         try {
-            String folder = S3Settings.folder();
+            String prefix = source.prefix(folder);
             List<Held> ours = new ArrayList<>();
-            for (String key : client.list(folder + "/" + accountFolder() + "/")) {
+            for (String key : client.list(prefix)) {
                 Held held = Held.read(key, folder);
-                if (held != null) {
+                if (held != null && key.startsWith(prefix) && source.account().equals(held.account)) {
                     ours.add(held);
                 }
             }
@@ -246,12 +258,16 @@ public final class S3Backup {
      *
      * @return Whether it went.
      */
-    static boolean sendAutomatically(String text) {
+    static boolean sendAutomatically(S3BackupAccount<SharedPreferences> source) {
         try {
-            send(text);
+            SharedPreferences settings = currentStore(source);
+            if (settings == null || !AutoBackup.wanted(settings)
+                    || !SyncUpSettings.flag(settings, AUTO, false) || send(source) == null) {
+                return false;
+            }
             SharedPreferences state = state();
             if (state != null) {
-                state.edit().putLong(SENT + accountFolder(), System.currentTimeMillis())
+                state.edit().putLong(SENT + source.account(), System.currentTimeMillis())
                         .remove(FAILED).remove(FAILED_AT).apply();
             }
             return true;
@@ -320,7 +336,7 @@ public final class S3Backup {
      *
      * @return How many settings were written.
      */
-    private static int restore(Held held, S3RestoreTarget<SharedPreferences> target) throws Exception {
+    private static int restore(Held held, S3BackupAccount<SharedPreferences> target) throws Exception {
         requireRestoreStore(target);
         if (S3Settings.perAccount() && !held.account.equals(target.account())) {
             throw new S3Client.Failure("That backup belongs to another account.");
@@ -387,16 +403,16 @@ public final class S3Backup {
         return count;
     }
 
-    private static SharedPreferences currentRestoreStore(S3RestoreTarget<SharedPreferences> target) {
+    private static SharedPreferences currentStore(S3BackupAccount<SharedPreferences> target) {
         String account = accountFolder();
         if (!target.account().equals(account)) return null;
         SharedPreferences active = t7.z.g(ASKING);
         return target.storeIfCurrent(accountFolder(), active);
     }
 
-    private static SharedPreferences requireRestoreStore(S3RestoreTarget<SharedPreferences> target)
+    private static SharedPreferences requireRestoreStore(S3BackupAccount<SharedPreferences> target)
             throws S3Client.Failure {
-        SharedPreferences preferences = currentRestoreStore(target);
+        SharedPreferences preferences = currentStore(target);
         if (preferences == null) throw new S3Client.Failure(RESTORE_TARGET_CHANGED);
         return preferences;
     }
@@ -735,10 +751,11 @@ public final class S3Backup {
         if (context == null) {
             return;
         }
+        S3BackupAccount<SharedPreferences> source = captureAccount();
         working(context, "Backing up", () -> {
-            send(AutoBackup.asText());
-            return "Backup complete." + (S3Settings.passphrase().isEmpty()
-                    ? "" : " It was encrypted before it was sent.");
+            String key = send(source);
+            if (key == null) return BACKUP_TARGET_CHANGED;
+            return "Backup complete." + (key.endsWith(SEALED) ? " It was encrypted before it was sent." : "");
         });
     }
 
@@ -747,8 +764,7 @@ public final class S3Backup {
         if (context == null) {
             return;
         }
-        S3RestoreTarget<SharedPreferences> target =
-                new S3RestoreTarget<>(accountFolder(), t7.z.g(ASKING));
+        S3BackupAccount<SharedPreferences> target = captureAccount();
         AlertDialog waiting = waiting(context, "Looking for backups");
         Utils.runOnBackgroundThread(() -> {
             try {
@@ -756,7 +772,7 @@ public final class S3Backup {
                 List<Held> found = restorable(target.account());
                 Utils.runOnMainThread(() -> {
                     dismiss(waiting);
-                    if (currentRestoreStore(target) == null) {
+                    if (currentStore(target) == null) {
                         tell(context, "Restore from S3", RESTORE_TARGET_CHANGED);
                         return;
                     }
@@ -773,7 +789,7 @@ public final class S3Backup {
     }
 
     private static void offer(pa.d screen, Context context, List<Held> found,
-                              S3RestoreTarget<SharedPreferences> target) {
+                              S3BackupAccount<SharedPreferences> target) {
         if (found.isEmpty()) {
             tell(context, "Restore from S3", S3Settings.perAccount()
                     ? "This account has no backups in " + S3Settings.bucket() + " yet."
@@ -810,7 +826,7 @@ public final class S3Backup {
     }
 
     private static void confirm(pa.d screen, Context context, Held held, String named,
-                                S3RestoreTarget<SharedPreferences> target) {
+                                S3BackupAccount<SharedPreferences> target) {
         app.morphe.extension.syncforreddit.ui.feedback.record.OnScreen.show(new AlertDialog.Builder(context)
                 .setTitle("Restore this backup?")
                 .setMessage(named + "\n\nIts settings are written over the ones in use now. "
@@ -823,7 +839,7 @@ public final class S3Backup {
                             restore(held, target);
                             Utils.runOnMainThread(() -> {
                                 dismiss(waiting);
-                                if (currentRestoreStore(target) != null) restored(screen, context);
+                                if (currentStore(target) != null) restored(screen, context);
                             });
                         } catch (Exception ex) {
                             String why = reason(ex);

@@ -97,6 +97,10 @@ public final class AutoBackup {
         return SyncUpSettings.flag(AUTO, false);
     }
 
+    static boolean wanted(SharedPreferences settings) {
+        return SyncUpSettings.flag(settings, AUTO, false);
+    }
+
     /** @return How long to leave between them, never less than a day. */
     private static long every() {
         int days = 7;
@@ -109,9 +113,17 @@ public final class AutoBackup {
     }
 
     /** @return How many to leave in the folder, or 0 to leave every one of them. */
-    static int keep() {
+    private static int keep() {
+        return keep(SyncUpSettings.word(KEEP, "0"));
+    }
+
+    static int keep(SharedPreferences settings) {
+        return keep(SyncUpSettings.word(settings, KEEP, "0"));
+    }
+
+    private static int keep(String stored) {
         try {
-            return Math.max(0, Integer.parseInt(SyncUpSettings.word(KEEP, "0")));
+            return Math.max(0, Integer.parseInt(stored));
         } catch (NumberFormatException ex) {
             return 0;
         }
@@ -141,21 +153,25 @@ public final class AutoBackup {
      *         waiting out the first's week before anything of theirs was ever written.
      */
     static long lastWritten() {
+        return lastWritten(SyncUpSettings.account());
+    }
+
+    private static long lastWritten(String account) {
         SharedPreferences store = ours();
         if (store == null) {
             return 0;
         }
         try {
-            return store.getLong(WRITTEN + SyncUpSettings.account(), 0);
+            return store.getLong(WRITTEN + account, 0);
         } catch (Exception ex) {
             return 0;
         }
     }
 
-    private static void noteWritten(long when) {
+    private static void noteWritten(String account, long when) {
         SharedPreferences store = ours();
         if (store != null) {
-            store.edit().putLong(WRITTEN + SyncUpSettings.account(), when).apply();
+            store.edit().putLong(WRITTEN + account, when).apply();
         }
     }
 
@@ -182,26 +198,28 @@ public final class AutoBackup {
                 if (!wanted()) {
                     return;
                 }
+                S3BackupAccount<SharedPreferences> s3Account =
+                        S3Backup.isPatchIncluded() ? S3Backup.captureAccount() : null;
+                String scheduledAccount = SyncUpSettings.account();
                 // The folder is chosen on Sync's own screen, through the system picker, and this
                 // has no business asking for it: a reader who has never set one up has not asked
                 // for a folder to be filled. S3 is the other place a backup can go, and either
                 // is enough on its own.
                 boolean toFolder = h8.a.c();
-                boolean toS3 = S3Backup.isPatchIncluded() && S3Backup.wantedAutomatically();
+                boolean toS3 = s3Account != null && S3Backup.wantedAutomatically();
                 if (!toFolder && !toS3) {
                     Logger.printInfo(() -> "backup: nowhere has been chosen, so none written");
                     return;
                 }
-                long since = System.currentTimeMillis() - lastWritten();
+                long since = System.currentTimeMillis() - lastWritten(scheduledAccount);
                 if (since < every()) {
                     return;
                 }
                 boolean written = toFolder && writeOne();
-                if (toS3 && S3Backup.sendAutomatically(asText())) {
-                    written = true;
-                }
-                if (written) {
-                    noteWritten(System.currentTimeMillis());
+                if (toS3 && S3Backup.sendAutomatically(s3Account)) {
+                    noteWritten(scheduledAccount, System.currentTimeMillis());
+                } else if (written) {
+                    noteWritten(SyncUpSettings.account(), System.currentTimeMillis());
                 }
             } catch (Exception ex) {
                 Logger.printInfo(() -> "backup: could not be thought about: " + ex);
@@ -220,7 +238,7 @@ public final class AutoBackup {
             return false;
         }
         try {
-            JSONObject carrying = settings();
+            JSONObject carrying = settings(t7.z.g(ASKING));
             int keys = carrying.length();
 
             String named = PREFIX + new SimpleDateFormat(STAMP, Locale.US).format(new Date());
@@ -252,10 +270,10 @@ public final class AutoBackup {
     }
 
     /** @return The settings a backup carries, written out as Sync writes them. */
-    static String asText() throws org.json.JSONException {
+    static String asText(SharedPreferences from) throws org.json.JSONException {
         // Four spaces, as Sync writes it, so that a reader opening one of each cannot tell them
         // apart.
-        return settings().toString(4);
+        return settings(from).toString(4);
     }
 
     /**
@@ -266,9 +284,8 @@ public final class AutoBackup {
      *         it is. Anything else is left out rather than written as its own description, which
      *         is what Sync does with it too.
      */
-    private static JSONObject settings() {
+    private static JSONObject settings(SharedPreferences from) {
         JSONObject out = new JSONObject();
-        SharedPreferences from = t7.z.g(ASKING);
         Map<String, ?> all = CompleteBackups.withDefaults(from.getAll());
         for (Map.Entry<String, ?> each : all.entrySet()) {
             String key = each.getKey();
