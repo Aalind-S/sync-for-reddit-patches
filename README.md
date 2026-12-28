@@ -10,7 +10,7 @@ A successful main-branch build publishes a release for a new version in `gradle.
 
 ## In-app settings
 
-Open **Settings → Morphe Settings** to find the controls for your installed patches. **Feature switches** lets you change supported enhancements inside Sync. Existing account preferences carry across. Morphe still manages which patches are included in the APK. MP4 comment uploads and AI picture labels are selected by default. Turn them off in **Feature switches → MP4 uploads in new comments** and **AI pictures → Label AI pictures**, respectively. Online image checks require separate configuration and default to off.
+Open **Settings → Morphe Settings** to find the controls for your installed patches. Open a topic submenu for its settings, or select **Sync Unified Credits** for contributors and licenses. **Feature switches** lets you change supported enhancements inside Sync. Existing account preferences carry across. Morphe still manages which patches are included in the APK. MP4 comment uploads and AI picture labels are selected by default. Turn them off in **Feature switches → MP4 uploads in new comments** and **Posts, comments & media → AI pictures → Label AI pictures**, respectively. Online image checks require separate configuration and default to off.
 
 ## Credits and licensing
 
@@ -157,7 +157,7 @@ All 109 patch selections retain their 1.2 defaults. See review/Changes-1.3.md fo
 
 ## Comment recovery
 
-Morphe Settings → Restore content → Comment recovery. Automatic only runs the selected filters without manual actions. Manual only skips automatic comment and missing-tree requests. Automatic with manual fallback is the default. The manual menu, profile action and swipe are available on unresolved visible comments when no lazy lookup is pending. Reload an open thread after changing mode. The Undelete switch controls all three. Post and media recovery are separate from this comment preference. With Undelete on, the post options sheet also offers Restore post: it fills only missing or removed title, author and text fields from Arctic Shift, leaving current text and media untouched. It declines a stale database row; reopen the post and retry if needed. Restore deleted content now pulls in Unlock Sync Ultra for the native manual workflow.
+Morphe Settings → Archives & feeds → Restore content → Comment recovery. Automatic only runs the selected filters without manual actions. Manual only skips automatic comment and missing-tree requests. Automatic with manual fallback is the default. The manual menu, profile action and swipe are available on unresolved visible comments when no lazy lookup is pending. Reload an open thread after changing mode. The Undelete switch controls all three. Post and media recovery are separate from this comment preference. With Undelete on, the post options sheet also offers Restore post: it fills only missing or removed title, author and text fields from Arctic Shift, leaving current text and media untouched. It declines a stale database row; reopen the post and retry if needed. Restore deleted content now pulls in Unlock Sync Ultra for the native manual workflow.
 
 ## Review files
 

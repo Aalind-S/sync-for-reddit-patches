@@ -89,3 +89,21 @@ for screen in sorted(screens.glob("*.xml")):
                    if "{http://schemas.android.com/apk/res/android}key" in row.attrib)
     assert all(count == 1 for count in keys.values()), f"Duplicate preference key in {screen.name}"
 print(len(switch_keys), "feature switches have distinct declarations and matching runtime keys")
+
+
+# Every generated submenu needs a native fragment that Android can recreate by class name.
+menu = next(code for path, code in files.items() if path.name == "SyncUpScreenPatch.kt")
+menu_sections = menu.split("private enum class MenuSection", 1)[1].split("\n}", 1)[0]
+topics = re.findall(r"(?m)^    [A-Z_]+\(", menu_sections)
+details_limit = int(re.search(r"MOST_DETAIL_PAGES = (\d+)", menu)[1])
+screen_source = next(extension.rglob("SyncUpScreen.java")).read_text(encoding="utf-8")
+fragment_table = screen_source.split("GROUPS = {", 1)[1].split("};", 1)[0]
+slots = list(map(int, re.findall(r"Group(\d+)\.class", fragment_table)))
+fragment_modes = [(int(number), int(mode)) for number, mode in re.findall(
+    r"class Group(\d+) extends SyncUpScreen \{\s+@Override protected int which\(\) \{ return (\d+); }",
+    screen_source,
+)]
+assert slots == list(range(1, len(slots) + 1)), "Morphe submenu fragment order does not match screen IDs"
+assert fragment_modes == [(slot, slot) for slot in slots], "Morphe submenu fragments load the wrong layout"
+assert len(slots) >= details_limit + len(topics) + 1, "Morphe settings can generate more menus than Sync can open"
+print(len(topics), "Morphe topics and credits fit the native submenu slots")

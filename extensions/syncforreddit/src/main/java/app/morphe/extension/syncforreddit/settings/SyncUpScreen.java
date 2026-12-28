@@ -58,13 +58,15 @@ public class SyncUpScreen extends pa.d {
      * <p><b>Each has to be its own class.</b> Androidx rebuilds a fragment from its class name
      * when the screen rotates or the activity comes back, and nothing looks the id up again at
      * that point — so one class told which group it was would come back not knowing and load
-     * the wrong rows. There are more here than any build has needed; the patch fails rather
-     * than writing a group it has no screen for.
+     * the wrong rows. The patch uses up to twelve slots for detailed pages and up to seven
+     * more for the topic pages and credits.
      */
     private static final Class<?>[] GROUPS = {
             Group1.class, Group2.class, Group3.class, Group4.class,
             Group5.class, Group6.class, Group7.class, Group8.class,
             Group9.class, Group10.class, Group11.class, Group12.class,
+            Group13.class, Group14.class, Group15.class, Group16.class,
+            Group17.class, Group18.class, Group19.class,
     };
 
     /** @return How many groups this build can carry, which the patch is held to. */
@@ -182,5 +184,40 @@ public class SyncUpScreen extends pa.d {
     /** @noinspection unused */
     public static final class Group12 extends SyncUpScreen {
         @Override protected int which() { return 12; }
+    }
+
+    /** @noinspection unused */
+    public static final class Group13 extends SyncUpScreen {
+        @Override protected int which() { return 13; }
+    }
+
+    /** @noinspection unused */
+    public static final class Group14 extends SyncUpScreen {
+        @Override protected int which() { return 14; }
+    }
+
+    /** @noinspection unused */
+    public static final class Group15 extends SyncUpScreen {
+        @Override protected int which() { return 15; }
+    }
+
+    /** @noinspection unused */
+    public static final class Group16 extends SyncUpScreen {
+        @Override protected int which() { return 16; }
+    }
+
+    /** @noinspection unused */
+    public static final class Group17 extends SyncUpScreen {
+        @Override protected int which() { return 17; }
+    }
+
+    /** @noinspection unused */
+    public static final class Group18 extends SyncUpScreen {
+        @Override protected int which() { return 18; }
+    }
+
+    /** @noinspection unused */
+    public static final class Group19 extends SyncUpScreen {
+        @Override protected int which() { return 19; }
     }
 }

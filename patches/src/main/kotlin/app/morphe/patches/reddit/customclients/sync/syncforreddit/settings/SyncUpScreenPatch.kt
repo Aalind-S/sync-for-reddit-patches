@@ -1,5 +1,7 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.settings
 
+import app.mix.patches.reddit.sync.settings.EXTRAS_ID
+import app.mix.patches.reddit.sync.settings.ExtrasPage
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.decode
@@ -7,6 +9,8 @@ import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patches.reddit.customclients.sync.SyncForRedditCompatible
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.extension.sharedExtensionPatch
 import app.morphe.patches.util.drawableNamed
+import app.unified.credits.CREDITS_KEY
+import app.unified.credits.attributionPatch
 import org.w3c.dom.Element
 
 private const val PREFERENCES = "com.laurencedawson.reddit_sync.ui.preferences"
@@ -27,20 +31,37 @@ private const val THE_XML = "sync_up_all"
 
 private const val TITLE = "Morphe Settings"
 
-/** How many grouped screens the extension carries, which it must not be asked to exceed. */
-private const val MOST_GROUPS = 12
+/** Keep the first twelve slots for detailed groups and seven more for the main menu pages. */
+private const val MOST_DETAIL_PAGES = 12
 
 /** What marks a row as one of this bundle's, which is the whole of how this screen is built. */
 private const val OURS = "sync_up_"
-
-/** What marks a row that leads to a screen of this bundle's own. */
-private const val OUR_SCREEN = "@integer/SYNC_UP_"
 
 private const val KEY = "android:key"
 
 private const val LEADS_TO = "app:preference_ref"
 
-private const val OUT_OF_SIGHT = "app:isPreferenceVisible"
+private enum class MenuSection(val title: String, val summary: String, val icon: String) {
+    APPEARANCE("Appearance", "Themes, fonts, icons and layout", "outline_settings_24"),
+    NAVIGATION("Navigation & gestures", "Bars, menus, swipe actions and feedback", "outline_menu_24"),
+    CONTENT("Posts, comments & media", "Filters, previews, AI labels and video", "outline_view_agenda_24"),
+    ARCHIVES("Archives & feeds", "Restore removed content and manage custom feeds", "outline_restore_24"),
+    ACCOUNTS("Accounts & backups", "Sign-in, privacy, backups and connections", "outline_perm_identity_24"),
+    SUPPORT("Support", "Diagnostics and problem reports", "outline_report_24"),
+}
+
+private fun menuFor(title: String): MenuSection = when (title) {
+    "Appearance and activity", "Fonts", "Icons", "Painted and tagged users", "Resizable panes",
+    "Style", "Subreddit banner", "Theme management" -> MenuSection.APPEARANCE
+    "Comment navigation bar", "Floating button", "Haptic feedback", "Navigation bar",
+    "Navigation pill", "Post menu", "Predictive back", "Swipe actions" -> MenuSection.NAVIGATION
+    "AI pictures", "Comment filters", "Hidden previews", "Link styles", "Links in search",
+    "Mature content", "Media badges", "Media in comments", "Peeking at a gallery", "Picture viewer",
+    "Picture-in-picture", "Translation", "Video gestures" -> MenuSection.CONTENT
+    "Custom feed", "Random subreddit", "Restore content" -> MenuSection.ARCHIVES
+    "Diagnostics", "Record a problem", "Reporting a problem" -> MenuSection.SUPPORT
+    else -> MenuSection.ACCOUNTS
+}
 
 /**
  * What this bundle's own generated screens are called, so they are never read as settings to
@@ -69,6 +90,7 @@ internal val syncUpSettingsPatch = resourcePatch(
     description = "Writes the screen this bundle's settings are gathered on.",
 ) {
     compatibleWith(*SyncForRedditCompatible)
+    dependsOn(attributionPatch)
 
     execute {
         // An id of its own, which is how Sync tells its screens apart.
@@ -98,8 +120,8 @@ internal val syncUpSettingsPatch = resourcePatch(
         // answers to that: one is a setting that was always there and is now reachable, the
         // other is a setting that did not exist. Mixing them in among ours would claim the
         // first as ours.
-        val unlocked = mutableListOf<Element>()
-        val isUnlocked = groups.flatMap { it.unlocks }.toSet()
+        val unlocked = linkedMapOf<String, MutableList<Element>>()
+        val unlockGroup = groups.flatMap { group -> group.unlocks.map { it to group.title } }.toMap()
 
         // **Except where a row of ours is meaningless without one of Sync's.** A group may name
         // one of its own `unlocks` or `theirs` as leading it, and that row is then drawn at the
@@ -190,8 +212,9 @@ internal val syncUpSettingsPatch = resourcePatch(
                             leads.getOrPut(leading) { mutableListOf() } += row
                             return@forEach
                         }
-                        if (key in isUnlocked) {
-                            unlocked += row
+                        val unlockedBy = unlockGroup[key]
+                        if (unlockedBy != null) {
+                            unlocked.getOrPut(unlockedBy) { mutableListOf() } += row
                             return@forEach
                         }
                         val group = groups.firstOrNull { group ->
@@ -215,127 +238,78 @@ internal val syncUpSettingsPatch = resourcePatch(
             )
         }
 
-        if (rows.isEmpty() && loose.isEmpty() && unlocked.isEmpty() && ours.isEmpty()) {
-            // No Sync Up features selected. Preserve any standalone Sync extras entry.
-            return@finalize
+        val root = StringBuilder()
+        val sections = MenuSection.entries.associateWith { StringBuilder() }
+        val titles = mutableListOf<String>()
+
+        fun link(title: String, summary: String, icon: String, reference: String): String {
+            val drawable = icon.takeIf { it.isNotEmpty() }?.let { drawableNamed(it) }
+            return "<$ROOT_ROW\n    android:title=\"${escaped(title)}\"" +
+                (if (summary.isEmpty()) "" else "\n    android:summary=\"${escaped(summary)}\"") +
+                (if (drawable == null) "" else "\n    app:custom_icon=\"$drawable\"") +
+                "\n    $LEADS_TO=\"$reference\" />\n"
         }
 
-        // **Each group is a screen of its own or a category, and the patch decides.** Left to
-        // this, a group becomes a screen once it holds more rows than a category reads well
-        // with — translation alone is ten rows, and a flat screen led with them.
-        // Which heading each page's row sits under. Most share one; a patch may ask for its
-        // own, which is how the mirrors come out as a section rather than as two rows in the
-        // middle of everything else.
-        val pagesBySection = linkedMapOf<String, StringBuilder>()
-        fun section(named: String) = pagesBySection.getOrPut(named) { StringBuilder() }
+        fun submenu(title: String, summary: String, icon: String, contents: String): String {
+            titles += title
+            val which = titles.size
+            screenOf("${THE_XML}_group_$which", title, contents.trimEnd())
+            return link(title, summary, icon, "@integer/${SCREEN_ID}_GROUP_$which")
+        }
 
-        // **By name, not by the order the patches happen to run in.** That order is an
-        // accident of dependencies and reads as one: a reader looking for a section should not
-        // have to learn it. The pages keep their declared order, since the two mirrors have to
-        // stay next to their own switches.
+        // Keep detailed settings pages where a patch requested one. Smaller groups become
+        // headings inside their topic submenu, with dependencies next to the rows they govern.
         val inlineByName = sortedMapOf<String, String>()
-        val titles = mutableListOf<String>()
         groups.forEach { group ->
-            // What leads the group goes in front of its own rows, so the switch is read before
-            // the rows it governs rather than after them.
-            val its = (leads[group.title].orEmpty() + rows[group.title].orEmpty())
-                .ifEmpty { return@forEach }
-            val asScreen = group.asScreen ?: (its.size > GatheredSettings.ENOUGH_FOR_A_SCREEN)
-            // Additional groups can still be displayed when all native fragment slots are used.
-            if (!asScreen || titles.size >= MOST_GROUPS) {
+            val settings = leads[group.title].orEmpty() + rows[group.title].orEmpty()
+            if (settings.isEmpty()) return@forEach
+            val asScreen = group.asScreen ?: (settings.size > GatheredSettings.ENOUGH_FOR_A_SCREEN)
+            if (!asScreen || titles.size >= MOST_DETAIL_PAGES) {
                 inlineByName[group.title] =
-                    categoryOf(group.title, its.joinToString("\n") { asWritten(it) })
+                    categoryOf(group.title, settings.joinToString("\n") { asWritten(it) })
                 return@forEach
             }
 
-            // Numbered rather than named, so the extension can work the screen's resource out
-            // from its id alone and nothing has to be kept in step by hand.
-            val which = titles.size + 1
-            titles += group.title
-            // Rows under no heading first, then each heading in the order the patches declared
-            // it, so a page several patches share reads as one page with a section per patch.
-            val bySection = its.groupBy { group.sectionOf(it.getAttribute(KEY)) }
-            val headings = group.sections.values.distinct()
-            val page = buildList {
+            val bySection = settings.groupBy { group.sectionOf(it.getAttribute(KEY)) }
+            val contents = buildList {
                 bySection[null]?.let { add(it.joinToString("\n") { row -> asWritten(row) }) }
-                headings.forEach { heading ->
-                    bySection[heading]?.let { rows ->
-                        add(categoryOf(heading, rows.joinToString("\n") { asWritten(it) }))
+                group.sections.values.distinct().forEach { heading ->
+                    bySection[heading]?.let {
+                        add(categoryOf(heading, it.joinToString("\n", transform = ::asWritten)))
                     }
                 }
             }
-            screenOf("${THE_XML}_group_$which", group.title, page.joinToString("\n"))
-            // Asked for by name and resolved here, so a name the shrinker left as a stub
-            // costs the row its icon rather than taking the settings screen down when it is
-            // opened — which is what an `<x/>` inflates to.
-            val icon = if (group.icon.isEmpty()) null else drawableNamed(group.icon)
-            section(GatheredSettings.PAGES).append(
-                "<$ROOT_ROW\n    android:title=\"${escaped(group.title)}\"" +
-                    (if (group.summary.isEmpty()) "" else
-                        "\n    android:summary=\"${escaped(group.summary)}\"") +
-                    (if (icon == null) "" else "\n    app:custom_icon=\"$icon\"") +
-                    "\n    $LEADS_TO=\"@integer/${SCREEN_ID}_GROUP_$which\" />\n",
+            sections.getValue(menuFor(group.title)).append(
+                submenu(group.title, group.summary, group.icon, contents.joinToString("\n")),
             )
         }
 
-        // The screens of this bundle's own go in the same list: both are pages to open, and a
-        // reader does not care which of them was gathered and which was always a screen.
-        ours.forEach { page ->
-            val pages = section(page.section)
-            // **Its switch immediately above it.** The switch belongs among Sync's own for
-            // which links it opens, and it stays there; a copy of the page itself cannot carry
-            // it, because the rows on a mirror's screen are filled and answered by that
-            // screen's own fragment and a copy would be dead. So the two are put next to each
-            // other instead, which is what they are: turn it on, then set it up.
-            beforeThePage[page.title]?.forEach { pages.append(asWritten(it)).append('\n') }
-            val icon = if (page.icon.isEmpty()) null else drawableNamed(page.icon)
-            pages.append(
-                "<$ROOT_ROW\n    android:title=\"${escaped(page.title)}\"" +
-                    (if (page.summary.isEmpty()) "" else
-                        "\n    android:summary=\"${escaped(page.summary)}\"") +
-                    (if (icon == null) "" else "\n    app:custom_icon=\"$icon\"") +
-                    "\n    $LEADS_TO=\"@integer/${page.reference}\" />\n",
-            )
-        }
-
-        // **Every page first, then the loose rows.** Declared in patch order they came out
-        // interleaved -- two pages, a category, three more rows, another page -- which reads as
-        // a screen nobody laid out.
-        val body = StringBuilder()
-        // The ordinary heading first, then any a patch asked for by name: a pair that is its
-        // own feature reads better under its own heading than in the middle of the rest.
-        pagesBySection.keys.sortedBy { if (it == GatheredSettings.PAGES) "" else it }
-            .forEach { named ->
-                val its = pagesBySection.getValue(named).toString().trimEnd()
-                if (its.isNotEmpty()) {
-                    body.append(categoryOf(named, its))
+        // Existing pages keep their native handlers. Keep a page's governing switch with its link.
+        ours.groupBy { menuFor(it.title) to it.section }.forEach { (destination, pages) ->
+            val (menu, heading) = destination
+            val contents = buildString {
+                pages.forEach { page ->
+                    beforeThePage[page.title]?.forEach { appendLine(asWritten(it)) }
+                    append(link(page.title, page.summary, page.icon, "@integer/${page.reference}"))
                 }
             }
-        inlineByName.values.forEach { body.append(it) }
-        if (unlocked.isNotEmpty()) {
-            body.append(
-                categoryOf("Unlocked in Sync", unlocked.joinToString("\n") { asWritten(it) }),
+            sections.getValue(menu).append(
+                if (heading == GatheredSettings.PAGES) contents else categoryOf(heading, contents.trimEnd()),
             )
         }
-        if (loose.isNotEmpty()) {
-            body.append(categoryOf("Other", loose.joinToString("\n") { asWritten(it) }))
-        }
 
-        // Copy links to the existing fragments. Their handlers, resource IDs and keys stay intact.
         val extras = get("res/xml/morphe_settings.xml")
         if (extras.isFile) {
             document("res/xml/morphe_settings.xml").use { document ->
-                val children = document.documentElement.childNodes
-                for (index in 0 until children.length) {
-                    val group = children.item(index) as? Element ?: continue
-                    if (group.tagName != "PreferenceCategory") continue
-                    val rows = group.getElementsByTagName(ROOT_ROW)
-                    if (rows.length == 0) continue
-                    val title = (group.getElementsByTagName(CATEGORY).item(0) as? Element)
-                        ?.getAttribute("app:categoryTitle").orEmpty().ifEmpty { "More settings" }
-                    body.append(categoryOf(title, (0 until rows.length).joinToString("\n") {
-                        asWritten(rows.item(it) as Element)
-                    }))
+                val entries = document.getElementsByTagName(ROOT_ROW)
+                for (index in 0 until entries.length) {
+                    val row = entries.item(index) as Element
+                    val destination = if (row.getAttribute(LEADS_TO) == ExtrasPage.FEATURES.id) {
+                        root
+                    } else {
+                        sections.getValue(menuFor(row.getAttribute("android:title")))
+                    }
+                    destination.appendLine(asWritten(row))
                 }
             }
         }
@@ -346,13 +320,49 @@ internal val syncUpSettingsPatch = resourcePatch(
                 row.getAttribute(KEY) == "sync_up_report_problem" ||
                     (row.tagName == ROOT_ROW && row.getAttribute(LEADS_TO) == "@integer/SYNC_UP_RECORD")
             }
-            if (help.isNotEmpty()) {
-                body.append(categoryOf("Support", help.joinToString("\n") { asWritten(it) }))
-                help.forEach { it.parentNode.removeChild(it) }
+            val registeredRecording = ours.any { it.reference == "SYNC_UP_RECORD" }
+            val support = sections.getValue(MenuSection.SUPPORT)
+            help.forEach {
+                if (it.getAttribute(LEADS_TO) != "@integer/SYNC_UP_RECORD" || !registeredRecording) {
+                    support.appendLine(asWritten(it))
+                }
+                it.parentNode.removeChild(it)
             }
         }
 
-        screenOf(THE_XML, TITLE, body.toString().trimEnd())
+        inlineByName.forEach { (title, contents) ->
+            sections.getValue(menuFor(title)).append(contents)
+        }
+        unlocked.forEach { (title, settings) ->
+            sections.getValue(menuFor(title)).append(
+                categoryOf(title, settings.joinToString("\n", transform = ::asWritten)),
+            )
+        }
+        if (loose.isNotEmpty()) {
+            sections.getValue(MenuSection.ACCOUNTS).append(
+                categoryOf("Other settings", loose.joinToString("\n", transform = ::asWritten)),
+            )
+        }
+
+        sections.forEach { (menu, contents) ->
+            if (contents.isNotEmpty()) {
+                root.append(submenu(menu.title, menu.summary, menu.icon, contents.toString()))
+            }
+        }
+
+        document("res/xml/cat_root.xml").use { document ->
+            val categories = document.getElementsByTagName("PreferenceCategory")
+            val credits = (0 until categories.length).map { categories.item(it) as Element }
+                .firstOrNull { it.getAttribute(KEY) == CREDITS_KEY }
+                ?: throw PatchException("The Sync Unified credits are missing")
+            val children = credits.childNodes
+            val contents = (0 until children.length).mapNotNull { children.item(it) as? Element }
+                .joinToString("\n", transform = ::asWritten)
+            root.append(submenu("Sync Unified Credits", "Contributors and licenses", "", contents))
+            credits.parentNode.removeChild(credits)
+        }
+
+        screenOf(THE_XML, TITLE, root.toString().trimEnd())
 
         // An id for each sub-screen, and their names where the extension can read them back.
         document("res/values/integers.xml").use { document ->
@@ -399,12 +409,11 @@ internal val syncUpSettingsPatch = resourcePatch(
             category.appendChild(row)
 
             val rootRows = screen.getElementsByTagName(ROOT_ROW)
-            val extrasId = app.mix.patches.reddit.sync.settings.EXTRAS_ID
             // Style replaces Sync's own theme entry. Keep that native entry point available.
             val movedPages = ours.map { "@integer/${it.reference}" }.toSet()
                 .intersect(setOf("@integer/SYNC_UP_TRANSLATION", "@integer/SYNC_UP_REDIRECTS"))
             (0 until rootRows.length).map { rootRows.item(it) as Element }
-                .filter { it.getAttribute(LEADS_TO) == extrasId || it.getAttribute(LEADS_TO) in movedPages }
+                .filter { it.getAttribute(LEADS_TO) == EXTRAS_ID || it.getAttribute(LEADS_TO) in movedPages }
                 .forEach { it.parentNode.removeChild(it) }
 
             // **Before the first of Sync's categories, not before everything.** The screen
@@ -466,7 +475,11 @@ private fun asWritten(row: Element): String {
     // does not run, so a list with none says what it is set to instead of nothing.
     val says = if (row.tagName.endsWith("ListPreference") && !row.hasAttribute("android:summary"))
         "\n    android:summary=\"%s\"" else ""
-    return "<${row.tagName}\n    $attributes$says />"
+    val children = (0 until row.childNodes.length).mapNotNull { row.childNodes.item(it) as? Element }
+    val opening = "<${row.tagName}\n    $attributes$says"
+    if (children.isEmpty()) return "$opening />"
+    val body = children.joinToString("\n", transform = ::asWritten).prependIndent("    ")
+    return "$opening>\n$body\n</${row.tagName}>"
 }
 
 /** @return The value with the five characters an XML attribute cannot hold written as entities. */
@@ -492,7 +505,6 @@ val syncUpScreenPatch = bytecodePatch(
     description = "Collects installed patch controls and pages in Morphe Settings.",
     default = true,
 ) {
-    dependsOn(app.unified.credits.attributionPatch)
     category("5. Interface")
 
     compatibleWith(*SyncForRedditCompatible)

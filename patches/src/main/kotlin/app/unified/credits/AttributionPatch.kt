@@ -2,15 +2,18 @@ package app.unified.credits
 
 import app.morphe.patcher.patch.resourcePatch
 
-// Shared by all public selections, including installations without grouped settings.
+internal const val CREDITS_KEY = "sync_unified_credits"
+
+// Main-settings fallback when the user does not select the gathered settings patch.
 internal val attributionPatch = resourcePatch(
-    description = "Adds source acknowledgements to the main settings page.",
+    description = "Adds source acknowledgements to the settings.",
 ) {
     execute {
         document("res/xml/cat_root.xml").use { doc ->
             val screen = doc.documentElement
             val category = doc.createElement("PreferenceCategory")
-            category.setAttribute("android:title", "Sync Unified credits")
+            category.setAttribute("android:key", CREDITS_KEY)
+            category.setAttribute("android:title", "Sync Unified Credits")
             screen.appendChild(category)
 
             fun credit(title: String, message: String, url: String) {
