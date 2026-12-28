@@ -17,11 +17,12 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 
 import app.mix.extension.reddit.ArchiveResponseCache;
-import app.mix.extension.reddit.ArcticShiftRateLimit;
+import app.mix.extension.reddit.ArcticShiftApi;
 import app.mix.extension.reddit.Diagnostics;
 import app.morphe.extension.shared.Utils;
 
 import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -43,17 +44,37 @@ public final class DeletedContentInterceptor implements Interceptor {
     // A deleted account's name field, whatever spacing the JSON uses. Text that only mentions it doesn't match.
     private static final Pattern DELETED_AUTHOR = Pattern.compile("\"author\"\\s*:\\s*\"\\[deleted\\]\"");
 
-    private static synchronized void manualFailure() {
+    private static final class NoArchiveCopy extends IOException {
+        private NoArchiveCopy() {
+            super("No usable archived comment");
+        }
+    }
+
+    private static synchronized void manualFailure(Exception failure) {
         long now = SystemClock.elapsedRealtime();
         if (now - lastManualFailure < 5000L) return;
         lastManualFailure = now;
         Context context = Utils.getContext();
         if (context == null) return;
-        String message = ArcticShiftRateLimit.isThrottled()
-                ? "Arctic Shift rate-limited. Try again later."
-                : "Could not restore comment. Archive copy unavailable or request failed.";
+        String message = manualFailureMessage(failure);
         new Handler(Looper.getMainLooper()).post(
                 () -> Toast.makeText(context, message, Toast.LENGTH_LONG).show());
+    }
+
+    private static String manualFailureMessage(Exception failure) {
+        if (failure instanceof NoArchiveCopy) {
+            return "The archive has no usable copy of this comment.";
+        }
+        if (failure instanceof ArcticShiftApi.LookupFailure) {
+            ArcticShiftApi.LookupFailure lookup = (ArcticShiftApi.LookupFailure) failure;
+            if (lookup.statusCode == 429) return "Arctic Shift rate-limited. Try again later.";
+            if (lookup.isTimeout()) return "Arctic Shift timed out. Try again later.";
+            if (lookup.statusCode > 0) {
+                return "Arctic Shift lookup failed (HTTP " + lookup.statusCode + "). Try again later.";
+            }
+        }
+        if (failure instanceof SocketTimeoutException) return "Arctic Shift timed out. Try again later.";
+        return "Arctic Shift lookup failed. Try again later.";
     }
 
     public static OkHttpClient.Builder install(OkHttpClient.Builder builder) {
@@ -88,7 +109,7 @@ public final class DeletedContentInterceptor implements Interceptor {
                 throw new IOException("Manual recovery unavailable");
             try {
                 org.json.JSONObject record = DeletedPostRestorer.manualComment(id, request.header("User-Agent"));
-                if (record == null) throw new IOException("No archived comment");
+                if (record == null) throw new NoArchiveCopy();
                 org.json.JSONObject nativeRecord = new org.json.JSONObject()
                         .put("id", nativeId)
                         .put("author", record.getString("author"))
@@ -99,7 +120,7 @@ public final class DeletedContentInterceptor implements Interceptor {
                 // Mix's new error feedback, adapted to our shared manual/automatic archive
                 // client. Do not install the upstream second interceptor or retry again.
                 if (!chain.call().isCanceled() && !Thread.currentThread().isInterrupted()) {
-                    manualFailure();
+                    manualFailure(failure);
                 }
                 throw new IOException("Comment recovery failed", failure);
             }

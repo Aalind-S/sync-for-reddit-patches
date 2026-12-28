@@ -26,6 +26,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -52,6 +53,19 @@ public final class ArcticShiftApi {
     private static final int MAX_TREE_CHARS = 32 * 1024 * 1024;
     private static final Map<String, FutureTask<Map<String, JSONObject>>> flights = new HashMap<>();
     private ArcticShiftApi() {
+    }
+
+    public static final class LookupFailure extends IOException {
+        public final int statusCode;
+
+        private LookupFailure(int statusCode) {
+            super("Arctic Shift HTTP " + statusCode);
+            this.statusCode = statusCode;
+        }
+
+        public boolean isTimeout() {
+            return statusCode == HTTP_TIMEOUT;
+        }
     }
 
     public static boolean isArchiveUrl(String url) {
@@ -226,6 +240,10 @@ public final class ArcticShiftApi {
         return get(url, userAgent, retries, true, true);
     }
 
+    public static JSONObject cachedComment(String id) {
+        return ArchiveRecords.get("comments", Collections.singletonList(id)).get(id);
+    }
+
     // An explicit retry may bypass a cached miss. Keep rate limiting and the
     // same transport and per-record cache as batch recovery.
     public static JSONObject retryComment(String id, String agent) throws Exception {
@@ -238,8 +256,13 @@ public final class ArcticShiftApi {
 
     private static JSONObject retryRecord(String kind, String id, String agent) throws Exception {
         Map<String, JSONObject> response = sharedBatch(kind, null, agent, kind,
-                java.util.Collections.singletonList(id), true);
-        return response == null ? null : response.get(id);
+                Collections.singletonList(id), true);
+        if (response == null) {
+            // An explicit lookup can join a failed automatic request.
+            if (ArcticShiftRateLimit.isThrottled()) throw new LookupFailure(429);
+            throw new IOException("Archive lookup failed");
+        }
+        return response.get(id);
     }
 
     private static JSONObject readResponse(HttpURLConnection connection, int limit) throws Exception {
@@ -300,7 +323,8 @@ public final class ArcticShiftApi {
         }
         for (int attempt = 0; ; attempt++) {
             if (ArcticShiftRateLimit.isThrottled()) {
-                notifyFailure(429, automatic);
+                if (!automatic) throw new LookupFailure(429);
+                notifyFailure(429, true);
                 return null;
             }
             HttpURLConnection connection = null;
@@ -322,7 +346,10 @@ public final class ArcticShiftApi {
                             ? MAX_TREE_CHARS : MAX_RESPONSE_CHARS;
                     JSONObject json = readResponse(connection, limit);
                     JSONArray data = json.optJSONArray("data");
-                    if (data == null) notifyFailure(0, automatic);
+                    if (data == null) {
+                        if (!automatic) throw new IOException("Invalid archive response");
+                        notifyFailure(0, true);
+                    }
                     if (cacheResponse && data != null) ArchiveResponseCache.RESPONSES.put(url,
                             json.toString().getBytes(StandardCharsets.UTF_8),
                             data.length() == 0 ? ArchivePolicy.MISS_MS : ArchivePolicy.HIT_MS);
@@ -330,7 +357,8 @@ public final class ArcticShiftApi {
                 }
                 Log.w(LOG_TAG, "Arctic Shift HTTP " + status + " at " + endpoint.getPath());
                 if (status != HTTP_TIMEOUT || attempt >= retries) {
-                    notifyFailure(status, automatic);
+                    if (!automatic) throw new LookupFailure(status);
+                    notifyFailure(status, true);
                     return null;
                 }
             } catch (IOException | org.json.JSONException failure) {

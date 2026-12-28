@@ -471,9 +471,13 @@ final class DeletedPostRestorer {
         String key = "t1_" + id;
         JSONObject hit = lookup(key);
         if (manualRecord(id, hit)) return hit;
-        // The shared archive client joins an active lookup or starts a fresh retry.
-        JSONObject item = ArcticShiftApi.retryComment(id, agent);
-        if (!manualRecord(id, item)) return null;
+        // Reuse a complete cached copy if available. A cached miss or incomplete
+        // record can still be retried through the shared client.
+        JSONObject item = ArcticShiftApi.cachedComment(id);
+        if (!manualRecord(id, item)) {
+            item = ArcticShiftApi.retryComment(id, agent);
+            if (!manualRecord(id, item)) return null;
+        }
         store(key, item);
         return item;
     }
