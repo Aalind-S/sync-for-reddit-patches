@@ -77,6 +77,8 @@ public final class S3Backup {
 
     /** The name Sync's backup screen opens its settings under. */
     private static final String ASKING = "PreferencesBackupFragment";
+    private static final String RESTORE_TARGET_CHANGED =
+            "The active account or settings file changed. Open Restore from S3 again.";
 
     /** Our own file, holding when the last automatic one went and whether it failed. */
     private static final String STATE = "sync_up_s3_state";
@@ -290,12 +292,11 @@ public final class S3Backup {
     // region Restoring one
 
     /** @return The backups this reader may restore, newest first. */
-    private static List<Held> restorable() throws Exception {
+    private static List<Held> restorable(String account) throws Exception {
         S3Client client = S3Client.fromSettings();
         String folder = S3Settings.folder();
-        String prefix = S3Settings.perAccount()
-                ? folder + "/" + accountFolder() + "/"
-                : folder + "/";
+        boolean perAccount = S3Settings.perAccount();
+        String prefix = perAccount ? folder + "/" + account + "/" : folder + "/";
         List<Held> found = new ArrayList<>();
         for (String key : client.list(prefix)) {
             Held held = Held.read(key, folder);
@@ -304,7 +305,7 @@ public final class S3Backup {
             }
             // Asked again of each one rather than trusting the prefix: an account named as a
             // prefix of another's must not be offered the other's.
-            if (S3Settings.perAccount() && !held.account.equals(accountFolder())) {
+            if (perAccount && !held.account.equals(account)) {
                 continue;
             }
             found.add(held);
@@ -319,9 +320,9 @@ public final class S3Backup {
      *
      * @return How many settings were written.
      */
-    private static int restore(Held held) throws Exception {
-        if (S3Settings.perAccount() && !held.account.equals(accountFolder())) {
-            // The list never offers one, and this is the second of the two places that say no.
+    private static int restore(Held held, S3RestoreTarget<SharedPreferences> target) throws Exception {
+        requireRestoreStore(target);
+        if (S3Settings.perAccount() && !held.account.equals(target.account())) {
             throw new S3Client.Failure("That backup belongs to another account.");
         }
         byte[] body = S3Client.fromSettings().get(held.key);
@@ -346,7 +347,7 @@ public final class S3Backup {
             throw new S3Client.Failure("That file is not a settings backup.");
         }
 
-        SharedPreferences.Editor editing = t7.z.g(ASKING).edit();
+        SharedPreferences.Editor editing = requireRestoreStore(target).edit();
         int written = 0;
         Iterator<String> keys = backup.keys();
         while (keys.hasNext()) {
@@ -379,10 +380,25 @@ public final class S3Backup {
             }
             written++;
         }
+        requireRestoreStore(target);
         editing.apply();
         int count = written;
         Logger.printInfo(() -> "s3: restored " + count + " settings");
         return count;
+    }
+
+    private static SharedPreferences currentRestoreStore(S3RestoreTarget<SharedPreferences> target) {
+        String account = accountFolder();
+        if (!target.account().equals(account)) return null;
+        SharedPreferences active = t7.z.g(ASKING);
+        return target.storeIfCurrent(accountFolder(), active);
+    }
+
+    private static SharedPreferences requireRestoreStore(S3RestoreTarget<SharedPreferences> target)
+            throws S3Client.Failure {
+        SharedPreferences preferences = currentRestoreStore(target);
+        if (preferences == null) throw new S3Client.Failure(RESTORE_TARGET_CHANGED);
+        return preferences;
     }
 
     // endregion
@@ -731,13 +747,20 @@ public final class S3Backup {
         if (context == null) {
             return;
         }
+        S3RestoreTarget<SharedPreferences> target =
+                new S3RestoreTarget<>(accountFolder(), t7.z.g(ASKING));
         AlertDialog waiting = waiting(context, "Looking for backups");
         Utils.runOnBackgroundThread(() -> {
             try {
-                List<Held> found = restorable();
+                requireRestoreStore(target);
+                List<Held> found = restorable(target.account());
                 Utils.runOnMainThread(() -> {
                     dismiss(waiting);
-                    offer(screen, context, found);
+                    if (currentRestoreStore(target) == null) {
+                        tell(context, "Restore from S3", RESTORE_TARGET_CHANGED);
+                        return;
+                    }
+                    offer(screen, context, found, target);
                 });
             } catch (Exception ex) {
                 String why = reason(ex);
@@ -749,7 +772,8 @@ public final class S3Backup {
         });
     }
 
-    private static void offer(pa.d screen, Context context, List<Held> found) {
+    private static void offer(pa.d screen, Context context, List<Held> found,
+                              S3RestoreTarget<SharedPreferences> target) {
         if (found.isEmpty()) {
             tell(context, "Restore from S3", S3Settings.perAccount()
                     ? "This account has no backups in " + S3Settings.bucket() + " yet."
@@ -764,7 +788,7 @@ public final class S3Backup {
         app.morphe.extension.syncforreddit.ui.feedback.record.OnScreen.show(new AlertDialog.Builder(context)
                 .setTitle("Restore from S3")
                 .setItems(named, (dialog, which) -> confirm(screen, context, found.get(which),
-                        named[which]))
+                        named[which], target))
                 .setNegativeButton("Cancel", null)
                 );
     }
@@ -785,7 +809,8 @@ public final class S3Backup {
         return out.toString();
     }
 
-    private static void confirm(pa.d screen, Context context, Held held, String named) {
+    private static void confirm(pa.d screen, Context context, Held held, String named,
+                                S3RestoreTarget<SharedPreferences> target) {
         app.morphe.extension.syncforreddit.ui.feedback.record.OnScreen.show(new AlertDialog.Builder(context)
                 .setTitle("Restore this backup?")
                 .setMessage(named + "\n\nIts settings are written over the ones in use now. "
@@ -795,10 +820,10 @@ public final class S3Backup {
                     AlertDialog waiting = waiting(context, "Restoring");
                     Utils.runOnBackgroundThread(() -> {
                         try {
-                            restore(held);
+                            restore(held, target);
                             Utils.runOnMainThread(() -> {
                                 dismiss(waiting);
-                                restored(screen, context);
+                                if (currentRestoreStore(target) != null) restored(screen, context);
                             });
                         } catch (Exception ex) {
                             String why = reason(ex);

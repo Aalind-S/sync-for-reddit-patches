@@ -24,17 +24,19 @@ jobs:
           cache: gradle
       - name: Check settings and patch dependencies
         run: python3 tools/audit_integration.py
-      - name: Test web and archive behavior on the JVM
+      - name: Test web, archive and backup behavior on the JVM
         run: |
           test_classes="$(mktemp -d)"
           extension=extensions/syncforreddit/src/main/java/app/mix/extension
+          s3_sources=extensions/syncforreddit/src/main/java/app/morphe/extension/syncforreddit/settings
           javac -d "$test_classes" \
             "$extension/syncforreddit/web/WebFetchReply.java" "$extension/syncforreddit/web/RedditWeb.java" \
             "$extension/reddit/ArchiveLookupFailure.java" "$extension/syncforreddit/restore/CommentRestoreFeedback.java" \
-            tests/jvm/*.java
+            "$s3_sources/S3RestoreTarget.java" tests/jvm/*.java
           java -cp "$test_classes" app.mix.extension.syncforreddit.web.WebFetchReplyTest
           java -cp "$test_classes" app.mix.extension.syncforreddit.web.RedditHostTest
           java -cp "$test_classes" app.mix.extension.syncforreddit.restore.CommentRestoreFeedbackTest
+          java -cp "$test_classes" app.morphe.extension.syncforreddit.settings.S3RestoreTargetTest
       - name: Build Android patch bundle
         env:
           GITHUB_TOKEN: ${{ github.token }}
