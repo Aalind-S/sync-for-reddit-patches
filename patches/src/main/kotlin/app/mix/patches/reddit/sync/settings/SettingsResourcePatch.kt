@@ -7,7 +7,7 @@
 package app.mix.patches.reddit.sync.settings
 
 import app.morphe.patcher.patch.document
-import app.morphe.patcher.patch.patch
+import app.morphe.patches.reddit.customclients.sync.syncforreddit.settings.GatheredSettings
 import app.morphe.util.ResourceGroup
 import app.morphe.util.copyResources
 
@@ -16,22 +16,28 @@ private const val CATEGORY_HEADER = "com.laurencedawson.reddit_sync.ui.preferenc
 internal const val EXTRAS_ID = "-101"
 
 // Each feature registers its page only when selected. These IDs match MorpheSettings.Screen.
-internal enum class ExtrasPage(val id: String, val title: String, val summary: String,
-                               val icon: String, val group: String? = null) {
-    RESTORE("-103", "Restore content", "Removed posts, comments and authors", "outline_restore_24"),
-    WEB("-104", "WebView", "Manage website sessions and automatic sign-in", "outline_perm_identity_24"),
-    FEEDS("-105", "Custom feed", "Feeds served from other sites", "outline_view_agenda_24"),
-    DIAGNOSTICS("-106", "Diagnostics", "Reports and detailed tracing", "outline_robot", "Help"),
-    FONTS("-108", "Fonts", "Add fonts to the typeface choices", "brush_variant", "Cosmetics"),
-    APPEARANCE("-109", "Appearance and activity", "Customize posts, comments and commenter activity", "outline_settings_24", "Cosmetics"),
-    FEATURES("-110", "Feature switches", "Enable or disable features from the patches you installed", "outline_settings_24", "Controls");
+internal enum class ExtrasPage(
+    val id: String,
+    val xml: String,
+    val title: String,
+    val summary: String,
+    val icon: String,
+    val group: String? = null,
+) {
+    RESTORE("-103", "morphe_restore", "Restore content", "Removed posts, comments and authors", "outline_restore_24"),
+    WEB("-104", "morphe_web", "WebView", "Manage website sessions and automatic sign-in", "outline_perm_identity_24"),
+    FEEDS("-105", "morphe_custom_feed", "Custom feed", "Feeds served from other sites", "outline_view_agenda_24"),
+    DIAGNOSTICS("-106", "morphe_diagnostics", "Diagnostics", "Reports and detailed tracing", "outline_robot", "Help"),
+    FONTS("-108", "morphe_fonts", "Fonts", "Add fonts to the typeface choices", "brush_variant", "Cosmetics"),
+    APPEARANCE("-109", "morphe_appearance", "Appearance and activity", "Customize posts, comments and commenter activity", "outline_settings_24", "Cosmetics"),
+    FEATURES("-110", "morphe_features", "Feature switches", "Enable or disable features from the patches you installed", "outline_settings_24", "Controls");
 
     fun register() {
-        document("res/xml/morphe_settings.xml").use { doc ->
+        val added = document("res/xml/morphe_settings.xml").use { doc ->
             val entries = doc.getElementsByTagName(ROOT_ROW)
             if ((0 until entries.length).any {
                     (entries.item(it) as org.w3c.dom.Element).getAttribute("app:preference_ref") == id
-                }) return@use
+                }) return@use false
             val parent = if (group == null) {
                 doc.getElementsByTagName("PreferenceCategory").item(0)
             } else {
@@ -55,7 +61,20 @@ internal enum class ExtrasPage(val id: String, val title: String, val summary: S
             row.setAttribute("app:custom_icon", "@drawable/$icon")
             row.setAttribute("app:preference_ref", id)
             parent.appendChild(row)
+            true
         }
+        if (!added) return
+
+        // Search uses the same native fragment mode as the visible navigation row.
+        val reference = "MORPHE_SETTINGS_$name"
+        document("res/values/integers.xml").use { doc ->
+            doc.documentElement.appendChild(doc.createElement("integer").apply {
+                setAttribute("name", reference)
+                textContent = id
+            })
+        }
+        GatheredSettings.searchOn(xml, title, icon, reference)
+
         // Install navigation only when at least one page has been registered.
         document("res/xml/cat_root.xml").use { document ->
             val rows = document.getElementsByTagName(ROOT_ROW)

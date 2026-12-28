@@ -12,6 +12,8 @@ A successful main-branch build publishes a release for a new version in `gradle.
 
 Open **Settings → Morphe Settings** to find the controls for your installed patches. Open a topic submenu for its settings, or select **Sync Unified Credits** for contributors and licenses. **Feature switches** lets you change supported enhancements inside Sync. Existing account preferences carry across. Morphe still manages which patches are included in the APK. MP4 comment uploads and AI picture labels are selected by default. Turn them off in **Feature switches → MP4 uploads in new comments** and **Posts, comments & media → AI pictures → Label AI pictures**, respectively. Online image checks require separate configuration and default to off.
 
+Use Sync's settings search to find options by name, such as **Comment recovery**, **Media width**, or **Background refresh**. Sync backs up saved Morphe preferences for the active account alongside its own settings. Website sessions and credentials are stored separately.
+
 ## Credits and licensing
 
 This app uses code from Morphe. To learn more, visit http://morphe.software

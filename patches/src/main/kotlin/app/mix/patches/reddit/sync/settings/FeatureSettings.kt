@@ -2,24 +2,10 @@ package app.mix.patches.reddit.sync.settings
 
 import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.resourcePatch
-import app.morphe.patches.reddit.customclients.sync.syncforreddit.settings.GatheredSettings
-import app.morphe.patches.reddit.customclients.sync.syncforreddit.settings.settingsSearchPatch
 import org.w3c.dom.Element
 
 private const val PREFERENCES = "com.laurencedawson.reddit_sync.ui.preferences.defaults"
-private val featureSettingsPage = resourcePatch {
-    dependsOn(settingsPatch, settingsXml("morphe_features.xml"), settingsSearchPatch)
-    execute {
-        val reference = "MORPHE_FEATURE_SWITCHES"
-        document("res/values/integers.xml").use { document ->
-            document.documentElement.appendChild(document.createElement("integer").apply {
-                setAttribute("name", reference)
-                textContent = ExtrasPage.FEATURES.id
-            })
-        }
-        GatheredSettings.searchOn("morphe_features", "Feature switches", "outline_settings_24", reference)
-    }
-}
+private val featureSettingsPage = settingsXml("${ExtrasPage.FEATURES.xml}.xml")
 
 /** Each selectable patch declares its own control. */
 internal fun featureSwitch(
@@ -29,7 +15,7 @@ internal fun featureSwitch(
     summary: String,
     initialValue: () -> Boolean = { true },
 ) = resourcePatch {
-    dependsOn(featureSettingsPage)
+    dependsOn(settingsPatch, featureSettingsPage)
     execute {
         document("res/xml/morphe_features.xml").use { document ->
             val screen = document.documentElement

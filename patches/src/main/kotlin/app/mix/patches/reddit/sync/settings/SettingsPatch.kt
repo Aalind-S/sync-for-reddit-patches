@@ -9,9 +9,10 @@ package app.mix.patches.reddit.sync.settings
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.extension.sharedExtensionPatch
 import app.mix.patches.reddit.sync.shared.fragmentActivityPatch
 import app.morphe.patcher.patch.patch
+import app.morphe.patches.reddit.customclients.sync.syncforreddit.settings.settingsSearchPatch
 
 internal val settingsPatch = patch {
-    dependsOn(sharedExtensionPatch, settingsResourcePatch, fragmentActivityPatch)
+    dependsOn(sharedExtensionPatch, settingsResourcePatch, fragmentActivityPatch, settingsSearchPatch)
 
     execute {
         installSettingsUi()

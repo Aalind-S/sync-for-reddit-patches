@@ -7,6 +7,7 @@ import app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.afterPostMe
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.handleReportRow
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.settings.GatheredSettings
+import app.morphe.patches.reddit.customclients.sync.syncforreddit.settings.settingsSearchPatch
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.Fingerprint
@@ -103,7 +104,10 @@ private const val ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/androi
 internal val reportProblemSettingsPatch = resourcePatch(
     description = "Adds the settings row that reports a problem with Sync.",
 ) {
+    dependsOn(settingsSearchPatch)
+
     execute {
+        GatheredSettings.searchOn("cat_other", "Everything else", "outline_info_24", reference = "OTHER")
         // The row that opens the report sheet is something to press where it stands; the
         // switch beside it is the setting, and that one is gathered.
         GatheredSettings.notGathered("sync_up_report_problem")
