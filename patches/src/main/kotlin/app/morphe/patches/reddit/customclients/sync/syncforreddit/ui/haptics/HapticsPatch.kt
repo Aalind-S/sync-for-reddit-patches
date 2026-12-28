@@ -87,6 +87,7 @@ private const val SCREEN_ID = "8500"
 private const val SCREEN_REFERENCE = "SYNC_UP_HAPTICS"
 
 private const val SCREEN_XML = "cat_sync_up_haptics"
+private const val SEARCH_XML = "${SCREEN_XML}_search"
 
 private const val SCREEN = "Lapp/morphe/extension/syncforreddit/ui/haptics/HapticsScreen;"
 
@@ -265,11 +266,11 @@ private val hapticsSettingsPatch = resourcePatch(
             "Turn on haptics, and choose which play",
             ICON,
             reference = SCREEN_REFERENCE,
-            files = listOf("res/xml/$SCREEN_XML.xml"),
+            files = listOf("res/xml/$SCREEN_XML.xml", "res/xml/$SEARCH_XML.xml"),
         )
         GatheredSettings.notGathered(SETTING_KEY)
         GatheredSettings.searchOn(
-            SCREEN_XML,
+            SEARCH_XML,
             MAIN_TITLE,
             ICON,
             reference = SCREEN_REFERENCE,
@@ -338,6 +339,24 @@ private val hapticsSettingsPatch = resourcePatch(
                     // Greyed out while the main switch is off, which is on this same screen.
                     category.switch(key, title, summary, true)
                         .setAttribute("android:dependency", SETTING_KEY)
+                }
+            }
+        }
+
+        // General already supplies the master switch to search. Index only the trigger rows
+        // here, with their real keys and screen ID so results open the full haptics page.
+        get("res/xml/$SEARCH_XML.xml").writeText(
+            """<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android" />""",
+        )
+        document("res/xml/$SEARCH_XML.xml").use { document ->
+            val screen = document.documentElement
+            TRIGGERS.forEach { (_, rows) ->
+                rows.forEach { (key, title, _) ->
+                    val row = document.createElement("Preference")
+                    row.setAttribute("android:key", key)
+                    row.setAttribute("android:title", title)
+                    row.setAttribute("android:persistent", "false")
+                    screen.appendChild(row)
                 }
             }
         }

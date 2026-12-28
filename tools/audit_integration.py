@@ -107,3 +107,15 @@ assert slots == list(range(1, len(slots) + 1)), "Morphe submenu fragment order d
 assert fragment_modes == [(slot, slot) for slot in slots], "Morphe submenu fragments load the wrong layout"
 assert len(slots) >= details_limit + len(topics) + 1, "Morphe settings can generate more menus than Sync can open"
 print(len(topics), "Morphe topics and credits fit the native submenu slots")
+
+
+# The native General screen already indexes the shared Haptics switch. The separate index
+# uses the advanced page's trigger keys and destination while omitting that switch.
+haptics = next(code for path, code in files.items() if path.name == "HapticsPatch.kt")
+assert re.search(r"GatheredSettings\.searchOn\(\s*SEARCH_XML,.*?reference = SCREEN_REFERENCE", haptics, re.S)
+assert 'files = listOf("res/xml/$SCREEN_XML.xml", "res/xml/$SEARCH_XML.xml")' in haptics
+haptics_index = haptics.split('document("res/xml/$SEARCH_XML.xml").use', 1)[1].split(
+    'document("res/xml/cat_general.xml").use', 1
+)[0]
+assert "TRIGGERS.forEach" in haptics_index and "SETTING_KEY" not in haptics_index
+print("Haptics search indexes the General switch once and links triggers to Advanced haptics")
