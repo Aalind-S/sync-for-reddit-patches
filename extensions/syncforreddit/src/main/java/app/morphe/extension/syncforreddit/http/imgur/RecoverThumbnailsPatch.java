@@ -120,18 +120,13 @@ public class RecoverThumbnailsPatch extends PatchedditInterceptor {
             return response;
         }
 
+        String replacement;
         try {
-            String replacement = imageFor(link);
+            replacement = imageFor(link);
             if (replacement == null) {
                 Logger.printInfo(() -> "Nothing to recover the thumbnail of " + link + " with");
                 return response;
             }
-
-            // Closed only once a replacement is certain, so the original is still returned
-            // intact on the paths above.
-            response.close();
-            Logger.printInfo(() -> "Recovered the thumbnail of " + link + " from " + replacement);
-            return chain.proceed(request.newBuilder().url(replacement).build());
         } catch (JSONException ex) {
             Logger.printInfo(() -> "Could not read the archive for " + link, ex);
             return response;
@@ -140,6 +135,13 @@ public class RecoverThumbnailsPatch extends PatchedditInterceptor {
             Logger.printInfo(() -> "Archive request failed for " + link + ": " + ex);
             return response;
         }
+
+        HttpUrl target = HttpUrl.parse(replacement);
+        if (target == null || target.equals(request.url())) return response;
+        // OkHttp requires closing the previous body before proceeding. Once closed,
+        // let a failed replacement reach Glide as an IOException, never as a spent 404.
+        response.close();
+        return chain.proceed(request.newBuilder().url(target).build());
     }
 
     /**

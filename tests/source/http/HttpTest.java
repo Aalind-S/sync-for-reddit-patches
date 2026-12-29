@@ -97,7 +97,41 @@ class HttpTest {
             assert calls[0] == Math.abs(expected);
         }
     }
+    static class Thumbnails implements Interceptor {
+        Map<String,String> previewLinks = new HashMap<>();
+        boolean enabled() { return true; }
+        String imageFor(String link) throws IOException { return link; }
+        public Response intercept(Chain chain) throws IOException { return doIntercept(chain); }
+// include RecoverThumbnailsPatch|protected Response doIntercept|/**
+    }
+    static void preview(String replacement, boolean fail, int expected) throws IOException {
+        String original = "https://preview.example/fixture.gif";
+        Thumbnails recovery = new Thumbnails();
+        recovery.previewLinks.put("preview.example/fixture.gif", replacement);
+        int[] count = {0};
+        OkHttpClient client = new OkHttpClient.Builder().addInterceptor(recovery).addInterceptor(chain -> {
+            if (++count[0] == 1) {
+                ResponseBody body = ResponseBody.create(okio.Okio.buffer(okio.Okio.source(
+                        new java.io.ByteArrayInputStream(new byte[]{42}))), null, 1);
+                return reply(chain.request(), 404, "", "image/gif").newBuilder().body(body).build();
+            }
+            if (fail) throw new IOException("missing fixture");
+            return reply(chain.request(), 200, "GIF89a", "image/gif");
+        }).build();
+        try (Response r = client.newCall(new Request.Builder().url(original).build()).execute()) {
+            assert !fail : "replacement failed but returned a spent response";
+            assert r.body().bytes().length > 0;
+            assert r.code() == (expected == 1 ? 404 : 200);
+        } catch (IOException failure) {
+            if (!fail) throw failure;
+        }
+        assert count[0] == expected;
+    }
     public static void main(String[] args) throws Exception {
+        preview("not a URL", false, 1);
+        preview("https://archive.example/demo.gif", true, 2);
+        preview("https://archive.example/demo.gif", false, 2);
+        preview("https://preview.example/fixture.gif", false, 1);
         metadata(HD);
         playback(206, "video/mp4", 1, "bytes=10-");
         playback(403, "text/html", 2, "bytes=0-");
