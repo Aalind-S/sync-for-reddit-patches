@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for line in text.splitlines():
         if line.startswith("// include "):
             name, start, stop = line[11:].split("|")
-            path, = Path("extensions").rglob(name + ".java")
+            path, = Path("extensions").glob(name + ".java") if "/" in name else Path("extensions").rglob(name + ".java")
             source = path.read_text(encoding="utf-8")
             first = source.index(start)
             last = source.index(stop, first) if stop else source.rindex("}")

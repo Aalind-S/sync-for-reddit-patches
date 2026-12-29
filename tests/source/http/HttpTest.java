@@ -127,7 +127,46 @@ class HttpTest {
         }
         assert count[0] == expected;
     }
+    enum Method { GET }
+    static final Method GET = Method.GET;
+    static final String GET_TEMPORARY_TOKEN = "https://token.invalid/fixture";
+    static class URL {
+        URL(String ignored) {}
+        HttpURLConnection openConnection() { return fixture; }
+    }
+    static class FixtureConnection extends HttpURLConnection {
+        boolean closed;
+        FixtureConnection(int code) throws Exception {
+            super(java.net.URI.create(GET_TEMPORARY_TOKEN).toURL());
+            responseCode = code;
+        }
+        public int getResponseCode() { return responseCode; }
+        public boolean usingProxy() { return false; }
+        public void connect() {}
+        public void disconnect() { closed = true; }
+    }
+    static FixtureConnection fixture;
+    static class Requester {
+        static JSONObject parseJSONObject(HttpURLConnection c) {
+            return new JSONObject().put("token", "local");
+        }
+    }
+// include shared/library/src/main/java/app/morphe/extension/shared/fixes/redgifs/RedgifsTokenManager|private static String getToken|/**
+    static void token(int status) throws Exception {
+        fixture = new FixtureConnection(status);
+        try {
+            String value = getToken("agent");
+            assert status == 200 && "local".equals(value);
+        } catch (IOException e) {
+            assert status != 200;
+        }
+        assert fixture.closed : "token connection left open";
+        assert fixture.getReadTimeout() > 0 && fixture.getConnectTimeout() > 0;
+        assert "agent".equals(fixture.getRequestProperty("User-Agent"));
+    }
     public static void main(String[] args) throws Exception {
+        token(403);
+        token(200);
         preview("not a URL", false, 1);
         preview("https://archive.example/demo.gif", true, 2);
         preview("https://archive.example/demo.gif", false, 2);
