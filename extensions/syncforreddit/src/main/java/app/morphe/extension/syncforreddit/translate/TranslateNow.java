@@ -42,7 +42,7 @@ public final class TranslateNow {
                 Originals.Written wasWritten = Originals.written(idOf(sheet));
                 if (wasWritten != null && wasWritten.body != null) {
                     Logger.printInfo(() -> "Putting back what was written");
-                    answer(sheet, language, wasWritten.body);
+                    onTheMainThread.post(() -> da.d.x4(sheet, language, wasWritten.body));
                     return;
                 }
                 String into = TranslationSettings.language(context);
@@ -60,7 +60,7 @@ public final class TranslateNow {
                         TranslationCache.remembered(context, toTranslate, service, into);
                 if (already != null) {
                     Logger.printInfo(() -> "Translated this before, from " + already.from);
-                    answer(sheet, already.from, already.text);
+                    answer(sheet, context, service, into, already.from, already.text);
                     return;
                 }
 
@@ -77,7 +77,7 @@ public final class TranslateNow {
                 TranslationCache.remember(context, toTranslate, service, into,
                         new TranslationCache.Translated(translated, from));
 
-                answer(sheet, from, translated);
+                answer(sheet, context, service, into, from, translated);
             } catch (Exception ex) {
                 Logger.printInfo(() -> "Could not translate: " + OnDeviceTranslator.because(ex));
                 String said = ex.getMessage() == null
@@ -142,7 +142,16 @@ public final class TranslateNow {
                 : OnDeviceTranslator.translate(text, from, into);
     }
 
-    private static void answer(da.d sheet, String from, String translated) {
-        onTheMainThread.post(() -> da.d.x4(sheet, from, translated));
+    private static void answer(da.d sheet, Context context, String service, String target,
+                               String from, String translated) {
+        onTheMainThread.post(() -> {
+            try {
+                TranslationSettings.requireCurrent(context, service, target);
+            } catch (IllegalStateException obsolete) {
+                da.d.v4(sheet, obsolete.getMessage());
+                return;
+            }
+            da.d.x4(sheet, from, translated);
+        });
     }
 }

@@ -271,6 +271,7 @@ public final class WithoutTheSheet {
         String saidTitle = hasTitle
                 ? translated(context, service, title, from, into, false, about) : null;
 
+        TranslationSettings.requireCurrent(context, service, into);
         boolean bodyChanged = saidBody != null && !saidBody.equals(body);
         boolean titleChanged = saidTitle != null && !saidTitle.equals(title);
         if (!bodyChanged && !titleChanged) {

@@ -69,6 +69,13 @@ public final class TranslationSettings {
         return text(context, LANGUAGE, "en-US");
     }
 
+    /** Check at delivery so a pending answer cannot override a newly selected language or service. */
+    static void requireCurrent(Context context, String service, String target) {
+        if (!service.equals(service(context)) || !target.equals(language(context))) {
+            throw new IllegalStateException("Translation settings changed");
+        }
+    }
+
     public static boolean bool(Context context, String key, boolean fallback) {
         SharedPreferences settings = store(context);
         try {
