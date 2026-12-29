@@ -174,12 +174,13 @@ public final class YouTubeLinks {
             if (c <= ' ' || c == 0x7f || c == '\\') return null;
         }
         Parsed p = new Parsed();
-        int separator = rest.indexOf("://");
-        if (separator >= 0) {
-            String scheme = rest.substring(0, separator).toLowerCase(Locale.ROOT);
-            if (!scheme.equals("http") && !scheme.equals("https")) return null;
-            p.scheme = scheme;
-            rest = rest.substring(separator + 3);
+        // Embedded URLs in a query or fragment do not supply the outer scheme.
+        if (rest.regionMatches(true, 0, "https://", 0, 8)) {
+            p.scheme = "https";
+            rest = rest.substring(8);
+        } else if (rest.regionMatches(true, 0, "http://", 0, 7)) {
+            p.scheme = "http";
+            rest = rest.substring(7);
         } else if (rest.startsWith("//")) {
             rest = rest.substring(2);
         }
