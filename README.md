@@ -1,4 +1,4 @@
-# Sync Unified 1.10.0-rc.2
+# Sync Unified 1.10.0-rc.3
 
 Independent patch collection compatible with Morphe for Sync for Reddit Free v23.06.30-13:39 (com.laurencedawson.reddit_sync). See PATCHES.md for 157 catalog entries (152 enabled, 5 opt-in). The expanded default selection is based on an earlier multi-bundle configuration; on-device behavior remains unverified. Individual modules may still declare Pro or Dev. The combined feature set targets Free.
 
@@ -6,7 +6,7 @@ Independent patch collection compatible with Morphe for Sync for Reddit Free v23
 
 Download the versioned `.mpp` bundle from [GitHub Releases](https://github.com/Siddanthh/sync-for-reddit-patches/releases). Development builds remain available under [Actions](https://github.com/Siddanthh/sync-for-reddit-patches/actions).
 
-A successful main-branch build publishes a release for a new version in `gradle.properties`. Existing releases are left unchanged; increase the version to publish another release.
+GitHub Actions publishes new versions defined in `gradle.properties`. Stable releases come from `main`, and release candidates can come from an integration branch.
 
 ## In-app settings
 
@@ -21,6 +21,17 @@ This app uses code from Morphe. To learn more, visit http://morphe.software
 This app uses code from Patcheddit. To learn more, visit https://reddit.com/r/patcheddit
 
 See [original authors and projects](CREDITS.md), [GPL version 3](LICENSE), [copyrights](COPYRIGHT) and [additional notices](NOTICE). Sync Unified is an independent project compatible with Morphe. It has no affiliation with Reddit, Sync developer Laurence Dawson or the upstream teams.
+
+## Version 1.10.0-rc.3
+
+- Organizes **Morphe Settings** into six topic menus and puts **Sync Unified Credits** inside. Sync search indexes settings for installed patches and avoids duplicate haptics and floating-bar entries.
+- Enables MP4 comment uploads and AI picture labels by default. AI labels have an in-app master switch and ignore results that arrive for a recycled image. MP4 attachments can be retried after a confirmed submission rejection.
+- Distinguishes missing archive copies from failed or rate-limited deleted-comment lookups. Web sessions survive temporary failures, and account changes no longer mix WebView replies, video drafts, or settings backup and restore operations.
+- Improves media recovery after temporary failures. Wayback video recovery skips cached error pages and partial downloads, Imgur album misses preserve images found by another request, and RedGifs retries with a fresh token after a failed refresh.
+- Preserves signed DASH media URLs and pairs video and audio from the same period. Cloud translation rejects incomplete Google Cloud and DeepL replies so they can be retried. Saved scroll anchors stay with their account and feed.
+- Keeps malformed URLs in the search flow, recognizes mixed-case Reddit hosts, and opens scheme-less YouTube embeds with their start time.
+- Improves privacy redaction for overlapping values, preserves literal Hacker News code blocks, skips loose keyword filters that normalize to nothing, and clears stale mirrored repost counts.
+- Thanks to [Aalind-S](https://github.com/Aalind-S) for seven fixes. See the [full comparison](https://github.com/Siddanthh/sync-for-reddit-patches/compare/v1.10.0-rc.2...v1.10.0-rc.3). Compatible with Sync for Reddit Free v23.06.30-13:39. On-device validation is pending.
 
 ## Version 1.10.0-rc.2
 
