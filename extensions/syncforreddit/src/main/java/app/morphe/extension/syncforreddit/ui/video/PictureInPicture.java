@@ -130,7 +130,8 @@ public final class PictureInPicture {
     public static void leaving(Activity viewer) {
         try {
             if (!isPatchIncluded() || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-            if (!SyncUpSettings.flag(ON, false) || viewer.isInPictureInPictureMode()) return;
+            if (viewer.isFinishing() || viewer.isChangingConfigurations()
+                    || !SyncUpSettings.flag(ON, false) || viewer.isInPictureInPictureMode()) return;
             View player = playerIn(viewer.getWindow().getDecorView());
             if (player == null || !playing(player)) return;
 
@@ -148,8 +149,9 @@ public final class PictureInPicture {
             if (!isPatchIncluded() || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
             View player = playerIn(viewer.getWindow().getDecorView());
             if (small) {
-                if (player != null) hideAllBut(viewer, player);
-                listenForButton(viewer);
+                justLeft.remove(viewer);
+                if (player != null && !hidden.containsKey(viewer)) hideAllBut(viewer, player);
+                listenForButton(viewer, player);
             } else {
                 List<View> views = hidden.remove(viewer);
                 if (views != null) {
@@ -233,17 +235,21 @@ public final class PictureInPicture {
     }
 
     @SuppressLint({"NewApi", "UnspecifiedRegisterReceiverFlag"})
-    private static void listenForButton(Activity viewer) {
+    private static void listenForButton(Activity viewer, @Nullable View initial) {
         if (buttons.containsKey(viewer)) return;
         final WeakReference<Activity> held = new WeakReference<>(viewer);
+        final WeakReference<Object> owner = new WeakReference<>(initial == null ? null : exoIn(initial));
         BroadcastReceiver receiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
                 Activity it = held.get();
-                if (it == null) return;
+                if (it == null || it.isFinishing() || !it.isInPictureInPictureMode()
+                        || buttons.get(it) != this) return;
                 View player = playerIn(it.getWindow().getDecorView());
-                if (player == null) return;
-                boolean wasPlaying = playing(player);
+                Object expected = owner.get();
+                if (player == null || expected == null || expected != exoIn(player)) return;
+                Boolean wasPlaying = playbackState(expected);
+                if (wasPlaying == null) return;
                 call(player, wasPlaying ? "pause" : "resume");
                 it.setPictureInPictureParams(params(it, player, !wasPlaying));
             }
@@ -270,9 +276,10 @@ public final class PictureInPicture {
                 // before or after it says the viewer has left picture-in-picture. A screen
                 // switched off stops it too, and that must not close anything.
                 boolean closed = justLeft.remove(activity) != null
-                        || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                        && activity.isInPictureInPictureMode() && screenOn(activity));
-                if (closed && !activity.isFinishing()) {
+                        || (buttons.containsKey(activity) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                        && activity.isInPictureInPictureMode());
+                if (closed && !activity.isFinishing() && !activity.isChangingConfigurations()
+                        && screenOn(activity)) {
                     Logger.printInfo(() -> "pip: the window was closed, closing the viewer");
                     activity.finish();
                 }
@@ -374,14 +381,18 @@ public final class PictureInPicture {
      * player at all, so it answers yes for a paused video.
      */
     private static boolean playing(View player) {
-        Object exo = exoIn(player);
-        if (exo == null) return false;
+        return Boolean.TRUE.equals(playbackState(exoIn(player)));
+    }
+
+    @Nullable
+    private static Boolean playbackState(@Nullable Object exo) {
+        if (exo == null) return null;
         try {
             Object answer = exo.getClass().getMethod("isPlaying").invoke(exo);
-            return answer instanceof Boolean && (Boolean) answer;
+            return answer instanceof Boolean ? (Boolean) answer : null;
         } catch (Throwable ex) {
             Logger.printInfo(() -> "pip: could not ask whether it plays: " + ex);
-            return false;
+            return null;
         }
     }
 
