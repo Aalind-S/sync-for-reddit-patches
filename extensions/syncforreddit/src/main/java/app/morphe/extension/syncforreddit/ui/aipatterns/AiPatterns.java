@@ -142,6 +142,7 @@ public final class AiPatterns {
         volatile boolean quickBusy, deepBusy, onlineBusy;
         volatile float deepAt;
         volatile String onlineFailed;
+        volatile int onlineGeneration;
         /** What the pill says once a check someone tapped for is over, where nothing matched. */
         volatile String tell;
         /** Whether what is running was tapped for, so the pill shows it working. */
@@ -289,7 +290,7 @@ public final class AiPatterns {
         }
         watch(view);
         Known known = picture.known();
-        boolean already = known.quick != null || known.online != null;
+        boolean already = known.quick != null || onlineFor(known, AiSettings.service()) != null;
         if (!already && (byItselfOnPhone(view.getContext()) || onlineByItself(view))) {
             picture.parked = true;
             view.invalidate();
@@ -323,10 +324,26 @@ public final class AiPatterns {
         if (watched.containsKey(view)) return;
         watched.put(view, Boolean.TRUE);
         WeakReference<View> owner = new WeakReference<>(view);
-        SyncUpSettings.whenChanged(AiSettings.ENABLED, view, () -> MAIN.post(() -> {
-            View shown = owner.get();
-            if (shown != null && !AiSettings.enabled()) forget(shown);
-        }));
+        SyncUpSettings.whenChanged(AiSettings.ENABLED, view, () -> {
+            View it = owner.get();
+            if (it == null) return;
+            stopOnline(current(it));
+            MAIN.post(() -> {
+                if (!AiSettings.enabled()) forget(it);
+            });
+        });
+        SyncUpSettings.whenChanged(AiSettings.ONLINE, view, () -> {
+            View it = owner.get();
+            Shown picture = it == null ? null : current(it);
+            if (picture == null) return;
+            stopOnline(picture);
+            MAIN.post(() -> {
+                if (current(it) != picture) return;
+                Badge badge = Badge.existing(it);
+                if (badge != null) badge.hide();
+                render(it, picture);
+            });
+        });
         Rect seen = new Rect();
         ViewTreeObserver.OnPreDrawListener onScreen = () -> {
             Shown picture = current(view);
@@ -349,6 +366,7 @@ public final class AiPatterns {
                 v.getViewTreeObserver().removeOnPreDrawListener(onScreen);
                 v.removeOnAttachStateChangeListener(this);
                 watched.remove(v);
+                stopOnline(current(v));
                 stopFor(v);
             }
         });
@@ -399,20 +417,20 @@ public final class AiPatterns {
 
         // The row for the online service.
         String service = AiSettings.service();
+        OnlineCheck.Verdict online = onlineFor(known, service);
         if (AiSettings.NONE.equals(service)) {
             CheckRow.show(view, CheckRow.ONLINE, null, null, false);
         } else {
             String who = OnlineCheck.named(service);
-            boolean answered = known.online != null && service.equals(known.onlineFrom);
             if (!OnlineCheck.ready(context, service)) {
                 CheckRow.show(view, CheckRow.ONLINE, "Check with " + who
                         + ": set it up in Settings > Media", null, false);
             } else if (picture.onlineBusy) {
                 CheckRow.show(view, CheckRow.ONLINE, "Checking with " + who + "…", null,
                         true);
-            } else if (answered) {
-                CheckRow.show(view, CheckRow.ONLINE, known.online.says,
-                        known.online.found ? () -> explain(context, known) : null, false);
+            } else if (online != null) {
+                CheckRow.show(view, CheckRow.ONLINE, online.says,
+                        online.found ? () -> explain(context, known) : null, false);
             } else if (picture.onlineFailed != null) {
                 String why = picture.onlineFailed;
                 CheckRow.show(view, CheckRow.ONLINE, (why.startsWith(who) ? why
@@ -451,8 +469,13 @@ public final class AiPatterns {
                 || (known.deep != null && known.deep.found != null);
     }
 
+    private static OnlineCheck.Verdict onlineFor(Known known, String service) {
+        return service.equals(known.onlineFrom) ? known.online : null;
+    }
+
     private static boolean isFound(Known known) {
-        return foundOnPhone(known) || (known.online != null && known.online.found);
+        OnlineCheck.Verdict online = onlineFor(known, AiSettings.service());
+        return foundOnPhone(known) || (online != null && online.found);
     }
 
     private static void rerender(WeakReference<View> view, Shown picture) {
@@ -548,7 +571,7 @@ public final class AiPatterns {
             View still = job.view.get();
             // Nothing found on the phone: the online service, where it is to be asked anyway.
             if (!job.deep && result.found == null && still != null && onlineByItself(still)
-                    && known.online == null) {
+                    && onlineFor(known, AiSettings.service()) == null) {
                 MAIN.post(() -> runOnline(still, picture, false));
             }
             rerender(job.view, picture);
@@ -643,40 +666,68 @@ public final class AiPatterns {
     // ---------------------------------------------------------------------------------------
     // Checking online
 
+    private static void stopOnline(Shown picture) {
+        if (picture == null) return;
+        picture.onlineGeneration++;
+        if (picture.onlineBusy && !picture.quickBusy && !picture.deepBusy) {
+            picture.tappedBusy = false;
+        }
+        picture.onlineBusy = false;
+        picture.onlineFailed = null;
+    }
+
+    private static boolean wantedOnline(View view, Shown picture, int generation, String service, boolean tapped) {
+        return view != null && current(view) == picture && picture.onlineGeneration == generation
+                && service.equals(AiSettings.service()) && (tapped || AiSettings.onlineByItself());
+    }
+
     private static void runOnline(View view, Shown picture, boolean tapped) {
         String service = AiSettings.service();
-        if (picture.onlineBusy || AiSettings.NONE.equals(service)) return;
+        if (current(view) != picture || !view.isAttachedToWindow() || picture.onlineBusy
+                || AiSettings.NONE.equals(service) || (!tapped && !onlineByItself(view))) return;
         Context app = view.getContext().getApplicationContext();
         if (!OnlineCheck.ready(app, service)) return;
         picture.tappedBusy = tapped;
         picture.onlineBusy = true;
+        int generation = ++picture.onlineGeneration;
         picture.onlineFailed = null;
         render(view, picture);
         WeakReference<View> held = new WeakReference<>(view);
         NET.execute(() -> {
+            OnlineCheck.Verdict answer = null;
+            String failure = null;
             try {
-                if (!service.equals(AiSettings.service())) return;
+                if (!wantedOnline(held.get(), picture, generation, service, tapped)) return;
                 Upload upload = picture.bytes.read();
-                if (!service.equals(AiSettings.service())) return;
-                OnlineCheck.Verdict verdict = OnlineCheck.ask(app, service, upload.bytes,
-                        upload.mime);
-                Logger.printInfo(() -> "ai patterns: " + OnlineCheck.named(service) + " on "
-                        + nameOf(picture.id) + ": " + verdict.says);
-                Known known = picture.known();
-                known.online = verdict;
-                known.onlineFrom = service;
-                if (tapped && !verdict.found) picture.tell = verdict.says;
+                if (!wantedOnline(held.get(), picture, generation, service, tapped)) return;
+                answer = OnlineCheck.ask(app, service, upload.bytes, upload.mime);
             } catch (Throwable ex) {
-                String why = ex instanceof OnlineCheck.Refused ? ex.getMessage()
-                        : "no connection";
-                Logger.printInfo(() -> "ai patterns: " + OnlineCheck.named(service)
-                        + " could not check " + nameOf(picture.id) + ": " + why);
-                picture.onlineFailed = why;
-                if (tapped) picture.tell = "Could not check with " + OnlineCheck.named(service);
+                failure = ex instanceof OnlineCheck.Refused ? ex.getMessage() : "no connection";
             } finally {
-                picture.onlineBusy = false;
-                if (!picture.quickBusy && !picture.deepBusy) picture.tappedBusy = false;
-                rerender(held, picture);
+                OnlineCheck.Verdict verdict = answer;
+                String why = failure;
+                MAIN.post(() -> {
+                    if (picture.onlineGeneration != generation) return;
+                    picture.onlineBusy = false;
+                    if (!picture.quickBusy && !picture.deepBusy) picture.tappedBusy = false;
+                    View still = held.get();
+                    if (!wantedOnline(still, picture, generation, service, tapped)
+                            || !still.isAttachedToWindow()) return;
+                    if (verdict != null) {
+                        Logger.printInfo(() -> "ai patterns: " + OnlineCheck.named(service) + " on "
+                                + nameOf(picture.id) + ": " + verdict.says);
+                        Known known = picture.known();
+                        known.onlineFrom = service;
+                        known.online = verdict;
+                        if (tapped && !verdict.found) picture.tell = verdict.says;
+                    } else if (why != null) {
+                        Logger.printInfo(() -> "ai patterns: " + OnlineCheck.named(service)
+                                + " could not check " + nameOf(picture.id) + ": " + why);
+                        picture.onlineFailed = why;
+                        if (tapped) picture.tell = "Could not check with " + OnlineCheck.named(service);
+                    }
+                    render(still, picture);
+                });
             }
         });
     }
@@ -805,9 +856,10 @@ public final class AiPatterns {
                     : "OpenAI’s image tools, such as ChatGPT,").append(" leave in what they "
                     + "make. Checked on your phone; nothing was uploaded.");
         }
-        if (known.online != null && known.online.found) {
+        OnlineCheck.Verdict online = onlineFor(known, AiSettings.service());
+        if (online != null && online.found) {
             if (words.length() > 0) words.append("\n\n");
-            words.append(known.online.detail);
+            words.append(online.detail);
         }
         words.append("\n\nNo label doesn’t mean real: other AI tools leave no sign, and "
                 + "screenshots often lose it.");

@@ -165,3 +165,20 @@ assert "h8.a.a()" not in local_prune and "SyncUpSettings." not in local_prune
 assert local_write.index("source != t7.z.g(ASKING)") < local_write.index("folder.createFile")
 assert "writeOne(scheduledAccount)" in auto_backup and "noteWritten(scheduledAccount," in auto_backup
 print("Local backup uses one settings source and document tree for writing and cleanup")
+
+
+# Online picture results must be validated on delivery, before anything can cache or draw them.
+ai_pictures = next(extension.rglob("AiPatterns.java")).read_text(encoding="utf-8")
+online_guard = ai_pictures.split("private static boolean wantedOnline(", 1)[1].split(
+    "private static void runOnline(", 1
+)[0]
+for check in ("current(view) == picture", "picture.onlineGeneration == generation",
+              "service.equals(AiSettings.service())", "tapped || AiSettings.onlineByItself()"):
+    assert check in online_guard, f"Missing AI online result guard: {check}"
+online_delivery = ai_pictures.split("private static void runOnline(", 1)[1].split(
+    "private static final class Upload", 1
+)[0].split("MAIN.post(() -> {", 1)[1]
+assert online_delivery.index("wantedOnline(still, picture") < online_delivery.index("known.online = verdict")
+assert online_delivery.index("!still.isAttachedToWindow()") < online_delivery.index("render(still, picture)")
+assert "service.equals(known.onlineFrom) ? known.online : null" in ai_pictures
+print("AI online delivery checks the active image, request and provider before caching or drawing")
