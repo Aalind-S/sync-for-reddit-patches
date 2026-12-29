@@ -602,20 +602,37 @@ public final class MediaFallbackInterceptor implements Interceptor {
 
     private static Response redgifsVideo(Chain chain, Request original, String id) throws IOException {
         RedgifsLookup urls = redgifsUrls(chain, id);
-        String video = urls.sd;
+        String video = urls.proxyVideo();
         if (video == null) throw new IOException("Redgifs video unavailable");
+        Response response = requestVideo(chain, original, video);
+        if (response.isSuccessful() && isVideo(response)) return response.newBuilder().request(original).build();
+        int status = response.code();
+        response.close();
+
+        // Only switch renditions before playback starts. Byte offsets cannot be reused
+        // across two differently encoded files, even when they represent the same clip.
+        String range = original.header("Range");
+        if (urls.hd != null && !urls.hd.equals(video) && original.header("If-Range") == null
+                && (range == null || range.matches("bytes=0-[0-9]*"))
+                && (status == 401 || status == 403 || status == 404 || status == 410
+                    || (status >= 200 && status < 300))) {
+            response = requestVideo(chain, original, urls.hd);
+            if (response.isSuccessful() && isVideo(response)) {
+                urls.preferProxyHd();
+                return response.newBuilder().request(original).build();
+            }
+            status = response.code();
+            response.close();
+        }
+        throw new IOException("Redgifs video HTTP " + status);
+    }
+
+    private static Response requestVideo(Chain chain, Request original, String video) throws IOException {
         Request.Builder playback = new Request.Builder().url(video)
                 .header("User-Agent", ClientSettings.userAgent());
         String range = original.header("Range");
         if (range != null) playback.header("Range", range);
-        Request request = playback.build();
-        Response response = chain.proceed(request);
-        if (response.isSuccessful() && isVideo(response)) {
-            return response.newBuilder().request(original).build();
-        }
-        int code = response.code();
-        response.close();
-        throw new IOException("Redgifs video HTTP " + code);
+        return chain.proceed(playback.build());
     }
 
     private static String archivedGfycatVideo(String id, Request original) {
