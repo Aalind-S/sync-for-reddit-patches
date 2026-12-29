@@ -119,3 +119,19 @@ haptics_index = haptics.split('document("res/xml/$SEARCH_XML.xml").use', 1)[1].s
 )[0]
 assert "TRIGGERS.forEach" in haptics_index and "SETTING_KEY" not in haptics_index
 print("Haptics search indexes the General switch once and links triggers to Advanced haptics")
+
+
+# Optional gestures must be selected before their rows can appear in either surface.
+for trigger, owner in {
+    "PICTURE_DRAG": "PictureDragPatch.kt",
+    "NAVIGATION_PILL": "NavigationPillPatch.kt",
+    "BACK_GESTURE": "ExtendedPredictiveBackPatch.kt",
+}.items():
+    code = next(code for path, code in files.items() if path.name == owner)
+    assert f"OptionalHapticTrigger.{trigger}.markInstalled()" in code
+    assert f"OptionalHapticTrigger.{trigger}.key" in haptics
+haptics_finalize = haptics.split("    finalize {", 1)[1].split("\n}\n", 1)[0]
+assert "OptionalHapticTrigger.missingKeys()" in haptics_finalize
+assert "listOf(SCREEN_XML, SEARCH_XML)" in haptics_finalize
+assert 'it.getAttribute("android:key") in missing' in haptics_finalize
+print("Optional haptics rows and search entries share the installed-patch filter")

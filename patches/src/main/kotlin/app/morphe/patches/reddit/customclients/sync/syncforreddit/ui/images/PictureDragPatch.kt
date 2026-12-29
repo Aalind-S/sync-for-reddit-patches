@@ -1,6 +1,7 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.images
 
 import app.mix.patches.reddit.sync.settings.featureSwitch
+import app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.haptics.OptionalHapticTrigger
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
@@ -71,5 +72,6 @@ val pictureDragPatch = bytecodePatch(
                 "invoke-static { v${call.registerC}, v${call.registerD} }, $EXTENSION_CLASS_DESCRIPTOR->$LISTEN",
             )
         }
+        OptionalHapticTrigger.PICTURE_DRAG.markInstalled()
     }
 }

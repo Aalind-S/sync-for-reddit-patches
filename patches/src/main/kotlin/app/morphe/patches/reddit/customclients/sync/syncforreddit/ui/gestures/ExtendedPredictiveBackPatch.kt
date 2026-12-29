@@ -1,6 +1,7 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.gestures
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.haptics.OptionalHapticTrigger
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
@@ -356,5 +357,6 @@ internal val extendedPredictiveBackPatch = bytecodePatch(
                 return-object v0
             """,
         )
+        OptionalHapticTrigger.BACK_GESTURE.markInstalled()
     }
 }

@@ -1,6 +1,7 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.navigation
 
 import app.mix.patches.reddit.sync.shared.settingsRowsHook
+import app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.haptics.OptionalHapticTrigger
 import app.mix.patches.reddit.sync.shared.enableSyncHook
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.commentNavigationHook
 import app.morphe.patcher.Fingerprint
@@ -290,5 +291,6 @@ val navigationPillPatch = bytecodePatch(
         )
 
         enableSyncHook("NavigationPill")
+        OptionalHapticTrigger.NAVIGATION_PILL.markInstalled()
     }
 }

@@ -16,6 +16,7 @@ import app.morphe.patches.reddit.customclients.sync.SyncForRedditCompatible
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.extension.sharedExtensionPatch
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.http.interceptHttpRequests
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.settings.GatheredSettings
+import app.morphe.patches.reddit.customclients.sync.syncforreddit.settings.SettingsRun
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.settings.answerTheScreenLookupWith
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.settings.settingsSearchPatch
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.nav.navigationTapFingerprint
@@ -101,6 +102,26 @@ private const val MAIN_SUMMARY = "Shaped taps when you vote, swipe, scroll, open
 
 private const val ADVANCED_TITLE = "Advanced haptics"
 
+/** Optional gestures register their haptics when the patch that implements them runs. */
+internal enum class OptionalHapticTrigger(val key: String) {
+    PICTURE_DRAG("sync_up_haptics_drag_out"),
+    BACK_GESTURE("sync_up_haptics_back_gesture"),
+    NAVIGATION_PILL("sync_up_haptics_pill");
+
+    fun markInstalled() {
+        installed.current().add(this)
+    }
+
+    companion object {
+        private val installed = SettingsRun { mutableSetOf<OptionalHapticTrigger>() }
+
+        fun missingKeys(): Set<String> {
+            val available = installed.current()
+            return entries.filterNot { it in available }.mapTo(mutableSetOf()) { it.key }
+        }
+    }
+}
+
 /**
  * Material's vibration icon, written as a drawable of our own: Sync's own copy, and every other
  * icon about touch or vibration, was replaced with a stub by its resource shrinker. Tinted the
@@ -172,7 +193,7 @@ private val TRIGGERS: List<Pair<String, List<Triple<String, String, String>>>> =
                 "of Sync's own buzz. Off, it is silent",
         ),
         Triple(
-            "sync_up_haptics_drag_out", "Dragging a picture out",
+            OptionalHapticTrigger.PICTURE_DRAG.key, "Dragging a picture out",
             "A lift when a picture in the viewer is long-pressed and picked up to drop into " +
                 "another app",
         ),
@@ -200,7 +221,7 @@ private val TRIGGERS: List<Pair<String, List<Triple<String, String, String>>>> =
             "Felt all the way while you drag a picture or a video up or down to close it",
         ),
         Triple(
-            "sync_up_haptics_back_gesture", "Back gesture",
+            OptionalHapticTrigger.BACK_GESTURE.key, "Back gesture",
             "Felt while Android's back gesture is pulled out, then a snap if it closes the " +
                 "screen, or slack if you let it go back",
         ),
@@ -220,7 +241,7 @@ private val TRIGGERS: List<Pair<String, List<Triple<String, String, String>>>> =
                 "button and its actions, and the comment navigation bar",
         ),
         Triple(
-            "sync_up_haptics_pill", "Navigation pill",
+            OptionalHapticTrigger.NAVIGATION_PILL.key, "Navigation pill",
             "Each button felt as what it does, a refusal where there is nowhere further to go, " +
                 "a lift as the pill is picked up, and a landing as it settles",
         ),
@@ -388,6 +409,19 @@ private val hapticsSettingsPatch = resourcePatch(
                 category.appendChild(row)
             }
             gestures.parentNode.insertBefore(category, gestures.nextSibling)
+        }
+    }
+
+    finalize {
+        val missing = OptionalHapticTrigger.missingKeys()
+        if (missing.isEmpty()) return@finalize
+        listOf(SCREEN_XML, SEARCH_XML).forEach { xml ->
+            document("res/xml/$xml.xml").use { document ->
+                val rows = document.getElementsByTagName("*")
+                (0 until rows.length).map { rows.item(it) as Element }
+                    .filter { it.getAttribute("android:key") in missing }
+                    .forEach { it.parentNode.removeChild(it) }
+            }
         }
     }
 }
