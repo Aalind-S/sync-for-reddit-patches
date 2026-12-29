@@ -36,9 +36,10 @@ public abstract class BaseFixRedgifsApiPatch extends PatchedditInterceptor {
         String userAgent = getDefaultUserAgent();
         boolean refused = false;
 
-        if (request.header("Authorization") != null) {
+        if (!request.url().encodedPath().equals("/v2/oauth/client")
+                && request.header("Authorization") != null) {
             Response response = chain.proceed(request.newBuilder().header("User-Agent", userAgent).build());
-            if (response.isSuccessful()) {
+            if (!worthAnotherToken(response)) {
                 return response;
             }
             // It's possible that the user agent is being overwritten later down in the interceptor
@@ -72,7 +73,7 @@ public abstract class BaseFixRedgifsApiPatch extends PatchedditInterceptor {
             }
 
             Response response = chain.proceed(authorized(request, token, userAgent));
-            if (!worthAnotherToken(response)) {
+            if (refused || !worthAnotherToken(response)) {
                 return response;
             }
             // A token that has not expired can still be refused, which is what happens after
@@ -109,14 +110,10 @@ public abstract class BaseFixRedgifsApiPatch extends PatchedditInterceptor {
                 .build();
     }
 
-    /**
-     * Redgifs does not say that a token has stopped being usable, and it has not been
-     * consistent about how it turns one down, so anything short of success is worth one attempt
-     * with a new token. A missing (404) or deleted (410) GIF cannot be restored by a new token.
-     */
+    /** Retry only an authentication refusal on the API itself, never a redirect target. */
     private static boolean worthAnotherToken(Response response) {
-        return !response.isSuccessful()
-                && response.code() != HttpURLConnection.HTTP_NOT_FOUND
-                && response.code() != HttpURLConnection.HTTP_GONE;
+        return "api.redgifs.com".equals(response.request().url().host())
+                && (response.code() == HttpURLConnection.HTTP_UNAUTHORIZED
+                || response.code() == HttpURLConnection.HTTP_FORBIDDEN);
     }
 }
