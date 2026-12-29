@@ -46,9 +46,9 @@ public final class MirroredCounts {
 
     /** Called as a mirrored post is built, with however many times it has been passed on. */
     public static synchronized void noteReposts(String id, int count) {
-        if (id != null && !id.isEmpty() && count > 0) {
-            reposts.put(id, count);
-        }
+        if (id == null || id.isEmpty()) return;
+        if (count > 0) reposts.put(id, count);
+        else if (count == 0) reposts.remove(id);
     }
 
     /** Called as a mirrored post is built, with where its author's own picture is. */
