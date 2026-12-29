@@ -1,7 +1,6 @@
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.util.*;
-import java.util.regex.Pattern;
 import okhttp3.*;
 import okhttp3.Interceptor.Chain;
 import org.json.*;
@@ -52,7 +51,6 @@ class HttpTest {
         }
     }
     static class ClientSettings { static String userAgent() { return "fixture-agent"; } }
-    record Streams(String sd, String hd) {}
     static class SystemClock { static long elapsedRealtime() { return 1; } }
     static class LruCache<K,V> extends HashMap<K,V> { LruCache(int size) {} }
     static class RedgifsLookup {
@@ -164,7 +162,13 @@ class HttpTest {
         assert fixture.getReadTimeout() > 0 && fixture.getConnectTimeout() > 0;
         assert "agent".equals(fixture.getRequestProperty("User-Agent"));
     }
+// include RedgifsLinkCompat|public static String normalize|
     public static void main(String[] args) throws Exception {
+        assert normalize("https://www.redgifs.com/watch/demo/?92#anchor")
+                .equals("https://www.redgifs.com/watch/demo");
+        assert normalize("https://example.org/demo/?92").equals("https://example.org/demo/?92");
+        assert !Api.worthAnotherToken(reply(new Request.Builder().url("https://cdn.example/test").build(),
+                403, "{}", "application/json"));
         token(403);
         token(200);
         preview("not a URL", false, 1);

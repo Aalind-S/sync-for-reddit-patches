@@ -1,6 +1,7 @@
 """Run from the root with JDK 21. Only checksum-pinned Maven dependencies use the network."""
 from hashlib import sha256
 from pathlib import Path
+import os
 import subprocess
 import tempfile
 import urllib.request
@@ -13,6 +14,7 @@ deps = {
 }
 jars = Path("build/http-jars")
 jars.mkdir(parents=True, exist_ok=True)
+classpath = []
 for dep, digest in deps.items():
     jar = jars / (dep.split("/")[-1] + ".jar")
     if not jar.exists():
@@ -20,6 +22,7 @@ for dep, digest in deps.items():
             jar.write_bytes(response.read())
     if sha256(jar.read_bytes()).hexdigest() != digest:
         raise ValueError("Unexpected dependency checksum for " + dep)
+    classpath.append(str(jar))
 
 with tempfile.TemporaryDirectory() as tmp:
     fixture = Path(__file__).with_name("HttpTest.java")
@@ -34,4 +37,4 @@ with tempfile.TemporaryDirectory() as tmp:
             text = text.replace(line, source[first:last])
     target = Path(tmp) / fixture.name
     target.write_text(text, encoding="utf-8")
-    subprocess.run(["java", "-ea", "-cp", str(jars / "*"), str(target)], check=True)
+    subprocess.run(["java", "-ea", "-cp", os.pathsep.join(classpath), str(target)], check=True)
