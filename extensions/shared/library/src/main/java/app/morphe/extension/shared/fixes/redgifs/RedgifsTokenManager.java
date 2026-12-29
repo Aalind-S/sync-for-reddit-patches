@@ -60,17 +60,24 @@ public class RedgifsTokenManager {
         connection.setRequestProperty("Accept", "application/json");
         connection.setUseCaches(false);
 
-        // Says whether a token could be had at all, which is what separates a network Redgifs
-        // will not issue one on from a token that was issued and then refused.
-        int code = connection.getResponseCode();
-        if (code != HttpURLConnection.HTTP_OK) {
-            Logger.printInfo(() -> "Redgifs would not issue a token: " + code + " "
-                    + connection.getHeaderField("Content-Type"));
-            throw new IOException("Redgifs answered " + code + " asking for a token");
-        }
+        // Match wchill/patcheddit c3834bd: token refresh holds the shared token-map lock.
+        connection.setConnectTimeout(10_000);
+        connection.setReadTimeout(10_000);
+        try {
+            // Says whether a token could be had at all, which is what separates a network Redgifs
+            // will not issue one on from a token that was issued and then refused.
+            int code = connection.getResponseCode();
+            if (code != HttpURLConnection.HTTP_OK) {
+                Logger.printInfo(() -> "Redgifs would not issue a token: " + code + " "
+                        + connection.getHeaderField("Content-Type"));
+                throw new IOException("Redgifs answered " + code + " asking for a token");
+            }
 
-        JSONObject responseObject = Requester.parseJSONObject(connection);
-        return responseObject.getString("token");
+            JSONObject responseObject = Requester.parseJSONObject(connection);
+            return responseObject.getString("token");
+        } finally {
+            connection.disconnect();
+        }
     }
 
     /**

@@ -13,6 +13,17 @@ public final class RedgifsLookup {
     public final int status;
     public final String hd, sd, poster, thumbnail;
 
+    // Keep subsequent range requests on the rendition that actually opened this cached clip.
+    private volatile boolean proxyUsesHd;
+
+    public String proxyVideo() {
+        return proxyUsesHd ? hd : sd;
+    }
+
+    public void preferProxyHd() {
+        proxyUsesHd = true;
+    }
+
     private RedgifsLookup(int status, JSONObject urls) {
         this.status = status;
         String high = url(urls, "hd");

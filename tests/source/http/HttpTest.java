@@ -1,0 +1,200 @@
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.util.*;
+import okhttp3.*;
+import okhttp3.Interceptor.Chain;
+import org.json.*;
+
+class HttpTest {
+    @interface NonNull {}
+    static class Logger {
+        static void printInfo(java.util.function.Supplier<String> s, Throwable... ignored) {}
+        static void printException(java.util.function.Supplier<String> s, Throwable t) {}
+    }
+    static class RedgifsTokenManager {
+        static int calls;
+        static class RedgifsToken { String getAccessToken() { return "fixture"; } }
+        static RedgifsToken refreshToken(String ua, boolean force) {
+            calls++;
+            assert "fixture-agent".equals(ua);
+            return new RedgifsToken();
+        }
+        static String getEmulatedOAuthResponseBody(RedgifsToken t) { return "{}"; }
+    }
+    static class Api implements Interceptor {
+        String getDefaultUserAgent() { return "fixture-agent"; }
+        public Response intercept(Chain c) throws IOException { return doIntercept(c); }
+// include BaseFixRedgifsApiPatch|public Response doIntercept|
+    }
+
+    static Response reply(Request request, int code, String body, String type) {
+        return new Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("fixture")
+                .header("Content-Type", type).body(ResponseBody.create(body, MediaType.get(type))).build();
+    }
+
+    // The final application interceptor answers every request locally before network dispatch.
+    static void auth(int... codes) throws IOException {
+        RedgifsTokenManager.calls = 0;
+        int[] n = {0};
+        OkHttpClient client = new OkHttpClient.Builder().addInterceptor(new Api()).addInterceptor(chain -> {
+            Request sent = chain.request();
+            assert "fixture-agent".equals(sent.header("User-Agent"));
+            if (n[0] > 0) assert "Bearer fixture".equals(sent.header("Authorization"));
+            assert n[0] < codes.length : "unexpected retry after " + codes[0];
+            return reply(sent, codes[n[0]++], "{}", "application/json");
+        }).build();
+        Request request = new Request.Builder().url("https://api.redgifs.com/v2/gifs/demo")
+                .header("Authorization", "Bearer previous").build();
+        try (Response r = client.newCall(request).execute()) {
+            assert r.code() == codes[codes.length - 1] && n[0] == codes.length;
+            assert RedgifsTokenManager.calls == codes.length - 1;
+        }
+    }
+    static class ClientSettings { static String userAgent() { return "fixture-agent"; } }
+    static class SystemClock { static long elapsedRealtime() { return 1; } }
+    static class LruCache<K,V> extends HashMap<K,V> { LruCache(int size) {} }
+    static class RedgifsLookup {
+// include RedgifsLookup|private static final LruCache|
+    }
+    static final String SD = "https://media.example/demo.mp4?sig=sd";
+    static final String HD = "https://media.example/demo.mp4?sig=hd";
+    static RedgifsLookup urls;
+    static void metadata(String hd) {
+        JSONObject fields = new JSONObject().put("sd", SD).put("hd", hd)
+                .put("poster", "https://media.example/demo.jpg");
+        urls = RedgifsLookup.found("demo", fields);
+        assert RedgifsLookup.get("DEMO") == urls && urls.poster.endsWith(".jpg");
+    }
+    static RedgifsLookup redgifsUrls(Chain chain, String id) { return urls; }
+// include MediaFallbackInterceptor|private static Response redgifsVideo|private static String archivedGfycatVideo
+// include MediaFallbackInterceptor|private static boolean isVideo|private static boolean isImage
+    static void playback(int code, String type, int expected, String range) throws IOException {
+        String initial = urls.proxyVideo();
+        int[] calls = {0};
+        OkHttpClient client = new OkHttpClient.Builder()
+                .addInterceptor(chain -> redgifsVideo(chain, chain.request(), "demo"))
+                .addInterceptor(chain -> {
+                    Request sent = chain.request();
+                    assert range.equals(sent.header("Range"));
+                    assert "fixture-agent".equals(sent.header("User-Agent"));
+                    assert sent.header("Cookie") == null && sent.header("Authorization") == null;
+                    boolean first = calls[0]++ == 0;
+                    assert sent.url().toString().equals(first ? initial : urls.hd);
+                    return first ? reply(sent, code, "fixture", type)
+                            : reply(sent, 206, "fixture", "video/mp4");
+                }).build();
+        Request request = new Request.Builder().url("https://proxy.example/demo")
+                .header("Range", range).header("Cookie", "local")
+                .header("Authorization", "fixture").build();
+        try (Response r = client.newCall(request).execute()) {
+            assert r.code() == 206 && r.request().url().equals(request.url());
+            assert expected > 0;
+        } catch (IOException failure) {
+            if (expected > 0) throw failure;
+        } finally {
+            assert calls[0] == Math.abs(expected);
+        }
+    }
+    static class Thumbnails implements Interceptor {
+        Map<String,String> previewLinks = new HashMap<>();
+        boolean enabled() { return true; }
+        String imageFor(String link) throws IOException { return link; }
+        public Response intercept(Chain chain) throws IOException { return doIntercept(chain); }
+// include RecoverThumbnailsPatch|protected Response doIntercept|/**
+    }
+    static void preview(String replacement, boolean fail, int expected) throws IOException {
+        String original = "https://preview.example/fixture.gif";
+        Thumbnails recovery = new Thumbnails();
+        recovery.previewLinks.put("preview.example/fixture.gif", replacement);
+        int[] count = {0};
+        OkHttpClient client = new OkHttpClient.Builder().addInterceptor(recovery).addInterceptor(chain -> {
+            if (++count[0] == 1) {
+                ResponseBody body = ResponseBody.create(okio.Okio.buffer(okio.Okio.source(
+                        new java.io.ByteArrayInputStream(new byte[]{42}))), null, 1);
+                return reply(chain.request(), 404, "", "image/gif").newBuilder().body(body).build();
+            }
+            if (fail) throw new IOException("missing fixture");
+            return reply(chain.request(), 200, "GIF89a", "image/gif");
+        }).build();
+        try (Response r = client.newCall(new Request.Builder().url(original).build()).execute()) {
+            assert !fail : "replacement failed but returned a spent response";
+            assert r.body().bytes().length > 0;
+            assert r.code() == (expected == 1 ? 404 : 200);
+        } catch (IOException failure) {
+            if (!fail) throw failure;
+        }
+        assert count[0] == expected;
+    }
+    enum Method { GET }
+    static final Method GET = Method.GET;
+    static final String GET_TEMPORARY_TOKEN = "https://token.invalid/fixture";
+    static class URL {
+        URL(String ignored) {}
+        HttpURLConnection openConnection() { return fixture; }
+    }
+    static class FixtureConnection extends HttpURLConnection {
+        boolean closed;
+        FixtureConnection(int code) throws Exception {
+            super(java.net.URI.create(GET_TEMPORARY_TOKEN).toURL());
+            responseCode = code;
+        }
+        public int getResponseCode() { return responseCode; }
+        public boolean usingProxy() { return false; }
+        public void connect() {}
+        public void disconnect() { closed = true; }
+    }
+    static FixtureConnection fixture;
+    static class Requester {
+        static JSONObject parseJSONObject(HttpURLConnection c) {
+            return new JSONObject().put("token", "local");
+        }
+    }
+// include shared/library/src/main/java/app/morphe/extension/shared/fixes/redgifs/RedgifsTokenManager|private static String getToken|/**
+    static void token(int status) throws Exception {
+        fixture = new FixtureConnection(status);
+        try {
+            String value = getToken("agent");
+            assert status == 200 && "local".equals(value);
+        } catch (IOException e) {
+            assert status != 200;
+        }
+        assert fixture.closed : "token connection left open";
+        assert fixture.getReadTimeout() > 0 && fixture.getConnectTimeout() > 0;
+        assert "agent".equals(fixture.getRequestProperty("User-Agent"));
+    }
+// include RedgifsLinkCompat|public static String normalize|
+    public static void main(String[] args) throws Exception {
+        assert normalize("https://www.redgifs.com/watch/demo/?92#anchor")
+                .equals("https://www.redgifs.com/watch/demo");
+        assert normalize("https://example.org/demo/?92").equals("https://example.org/demo/?92");
+        assert !Api.worthAnotherToken(reply(new Request.Builder().url("https://cdn.example/test").build(),
+                403, "{}", "application/json"));
+        token(403);
+        token(200);
+        preview("not a URL", false, 1);
+        preview("https://archive.example/demo.gif", true, 2);
+        preview("https://archive.example/demo.gif", false, 2);
+        preview("https://preview.example/fixture.gif", false, 1);
+        metadata(HD);
+        playback(206, "video/mp4", 1, "bytes=10-");
+        playback(403, "text/html", 2, "bytes=0-");
+        assert HD.equals(urls.proxyVideo());
+        playback(206, "video/mp4", 1, "bytes=10-");
+        metadata(HD);
+        playback(200, "text/html", 2, "bytes=0-");
+        metadata(HD);
+        playback(403, "text/html", -1, "bytes=10-");
+        playback(429, "text/html", -1, "bytes=0-");
+        metadata("http://media.example/invalid.mp4");
+        assert SD.equals(urls.hd);
+        playback(403, "text/html", -1, "bytes=0-");
+        auth(200);
+        auth(401, 200);
+        auth(403, 403);
+        auth(404);
+        auth(410);
+        auth(429);
+        auth(302);
+        System.out.println("Synthetic HTTP checks passed");
+    }
+}

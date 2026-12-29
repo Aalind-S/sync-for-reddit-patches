@@ -4,14 +4,8 @@ import android.app.NotificationManager;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.UriPermission;
-import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
-import android.provider.OpenableColumns;
-
-import androidx.annotation.Nullable;
-import androidx.documentfile.provider.DocumentFile;
 
 import java.io.File;
 
@@ -56,56 +50,28 @@ public final class DeleteDownload {
                 deleted ? "Deleted" : "Could not delete the file"));
     }
 
-    private static boolean delete(Context context, Uri uri) {
-        ContentResolver resolver = context.getContentResolver();
+    private static boolean delete(Context context, Uri uri) throws java.io.FileNotFoundException {
         if ("file".equals(uri.getScheme())) {
             String path = uri.getPath();
-            return path != null && new File(path).delete();
+            if (path == null || uri.getAuthority() != null && !uri.getAuthority().isEmpty()) return false;
+            File target = new File(path);
+            return target.isAbsolute() && target.isFile() && target.delete();
         }
+        if (!"content".equals(uri.getScheme())) return false;
+        ContentResolver resolver = context.getContentResolver();
         if (DocumentsContract.isDocumentUri(context, uri)) {
-            try {
-                if (DocumentsContract.deleteDocument(resolver, uri)) return true;
-            } catch (Throwable ex) {
-                Logger.printInfo(() -> "delete download: not as a document: " + ex);
-            }
+            // A document URI may name an entire directory, including all its children.
+            String type = resolver.getType(uri);
+            if (type == null || DocumentsContract.Document.MIME_TYPE_DIR.equals(type)) return false;
+            return DocumentsContract.deleteDocument(resolver, uri);
         }
-        // Read the name before anything is deleted, in case it has to be found in a folder.
-        String name = nameOf(resolver, uri);
-        try {
-            if (resolver.delete(uri, null, null) > 0) return true;
-        } catch (Throwable ex) {
-            Logger.printInfo(() -> "delete download: not through the media library: " + ex);
+        // A collection delete can remove multiple files. Never guess by display name
+        // across persisted folder grants when a scoped-storage operation fails.
+        String path = uri.getEncodedPath();
+        if (!"media".equals(uri.getAuthority()) || path == null
+                || !path.matches("/[a-zA-Z0-9_-]+/(?:(?:images|video|audio)/media|downloads|file)/[0-9]+")) {
+            return false;
         }
-        // Sync writes into the folder the reader chose, which it keeps a grant for, and the
-        // media library may refuse to delete a file it did not write itself.
-        if (name != null) {
-            for (UriPermission granted : resolver.getPersistedUriPermissions()) {
-                if (!granted.isWritePermission()) continue;
-                try {
-                    DocumentFile folder = DocumentFile.fromTreeUri(context, granted.getUri());
-                    if (folder == null) continue;
-                    // findFile is not in the app; listFiles and getName are, through Sync's backup.
-                    for (DocumentFile file : folder.listFiles()) {
-                        if (name.equals(file.getName())) return file.delete();
-                    }
-                } catch (Throwable ex) {
-                    Logger.printInfo(() -> "delete download: not in a chosen folder: " + ex);
-                }
-            }
-        }
-        Logger.printInfo(() -> "delete download: nothing could delete " + uri.getScheme()
-                + "://" + uri.getAuthority());
-        return false;
-    }
-
-    @Nullable
-    private static String nameOf(ContentResolver resolver, Uri uri) {
-        try (Cursor cursor = resolver.query(uri,
-                new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) return cursor.getString(0);
-        } catch (Throwable ex) {
-            Logger.printInfo(() -> "delete download: its name is not known: " + ex);
-        }
-        return uri.getLastPathSegment();
+        return resolver.delete(uri, null, null) == 1;
     }
 }
