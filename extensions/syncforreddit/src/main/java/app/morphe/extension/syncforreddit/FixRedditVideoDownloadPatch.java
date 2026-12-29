@@ -8,6 +8,7 @@ import java.io.StringReader;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import javax.xml.parsers.ParserConfigurationException;
@@ -28,6 +29,7 @@ import org.xml.sax.helpers.DefaultHandler;
  * with {@link DashManifest}, shared with comment video posters: any namespace prefix, video or audio
  * from mimeType or contentType on the Representation or its AdaptationSet. Each track takes the
  * representation with the highest valid bandwidth (for video without one, the largest picture).
+ * Audio must belong to the selected video's Period, since different periods play in sequence.
  * Only single-file representations count: a SegmentTemplate or SegmentList cannot be saved as one
  * file. BaseURLs are resolved against the manifest URL; their own query (a signature) is kept and
  * only HTTPS results are used.
@@ -94,21 +96,29 @@ public final class FixRedditVideoDownloadPatch {
     static String[] select(String manifest, String manifestUrl) {
         String video = null, audio = null;
         long videoRate = -1, videoArea = -1, audioRate = -1;
-        for (DashManifest.Representation representation : DashManifest.representations(manifest)) {
-            if (representation.segmented || representation.base == null) continue;
-            String kind = kind(representation);
-            if (kind == null) continue;
-            String url = resolve(manifestUrl, representation.base);
+        List<DashManifest.Representation> tracks = DashManifest.representations(manifest);
+        int videoPeriod = -1;
+        for (DashManifest.Representation track : tracks) {
+            if (track.segmented || track.base == null || !"video".equals(kind(track))) continue;
+            String url = resolve(manifestUrl, track.base);
             if (url == null) continue;
-            long rate = bandwidth(representation);
-            if (kind.equals("video")) {
-                long area = (long) dimension(representation.attribute("width")) * dimension(representation.attribute("height"));
-                if (video == null || rate > videoRate || (rate == videoRate && area > videoArea)) {
-                    video = url;
-                    videoRate = rate;
-                    videoArea = area;
-                }
-            } else if (audio == null || rate > audioRate) {
+            long rate = bandwidth(track);
+            long area = (long) dimension(track.attribute("width")) * dimension(track.attribute("height"));
+            if (video == null || rate > videoRate || (rate == videoRate && area > videoArea)) {
+                video = url;
+                videoRate = rate;
+                videoArea = area;
+                videoPeriod = track.period;
+            }
+        }
+        // Audio may precede video in the manifest. Keep the existing audio-only fallback.
+        for (DashManifest.Representation track : tracks) {
+            if (video != null && track.period != videoPeriod) continue;
+            if (track.segmented || track.base == null || !"audio".equals(kind(track))) continue;
+            String url = resolve(manifestUrl, track.base);
+            if (url == null) continue;
+            long rate = bandwidth(track);
+            if (audio == null || rate > audioRate) {
                 audio = url;
                 audioRate = rate;
             }

@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 /**
  * The parts of a DASH manifest used by video downloads ({@link FixRedditVideoDownloadPatch}).
  *
- * <p>A tag scanner, not a full XML parser: it finds AdaptationSet, Representation, BaseURL,
+ * <p>A tag scanner, not a full XML parser: it finds Period, AdaptationSet, Representation, BaseURL,
  * SegmentTemplate and SegmentList elements under any namespace prefix, reads their attributes
  * (also without prefix), and skips XML comments. Attribute values and BaseURL text have XML's
  * character references decoded. Callers that need a well-formed document check that separately.
@@ -27,12 +27,14 @@ final class DashManifest {
         final String base;
         /** A SegmentTemplate or SegmentList applies: the media is split into segments. */
         final boolean segmented;
+        final int period;
 
-        Representation(Map<String, String> set, Map<String, String> attributes, String base, boolean segmented) {
+        Representation(Map<String, String> set, Map<String, String> attributes, String base, boolean segmented, int period) {
             this.set = set;
             this.attributes = attributes;
             this.base = base;
             this.segmented = segmented;
+            this.period = period;
         }
 
         /** The Representation's own value, else its AdaptationSet's. */
@@ -44,7 +46,7 @@ final class DashManifest {
     }
 
     private static final Pattern TAG = Pattern.compile(
-            "<(/?)(?:[A-Za-z_][\\w.-]*:)?(AdaptationSet|Representation|BaseURL|SegmentTemplate|SegmentList)\\b([^>]*?)(/?)>");
+            "<(/?)(?:[A-Za-z_][\\w.-]*:)?(Period|AdaptationSet|Representation|BaseURL|SegmentTemplate|SegmentList)\\b([^>]*?)(/?)>");
     private static final Pattern ATTRIBUTE = Pattern.compile("([A-Za-z_][\\w.:-]*)\\s*=\\s*(\"([^\"]*)\"|'([^']*)')");
     private static final Pattern COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
     private static final Pattern REFERENCE = Pattern.compile("&(?:#([0-9]{1,7})|#x([0-9A-Fa-f]{1,6})|(amp|lt|gt|quot|apos));");
@@ -59,19 +61,24 @@ final class DashManifest {
         Map<String, String> set = null;
         Map<String, String> representation = null;
         String base = null;
-        boolean outerSegments = false, setSegments = false, ownSegments = false;
+        int period = 0;
+        boolean periodSegments = false, setSegments = false, ownSegments = false;
         Matcher matcher = TAG.matcher(text);
         while (matcher.find()) {
             boolean closing = !matcher.group(1).isEmpty();
             boolean empty = !matcher.group(4).isEmpty();
             String name = matcher.group(2);
-            if (name.equals("AdaptationSet")) {
+            if (name.equals("Period")) {
+                if (!closing) period++;
+                periodSegments = false;
+            } else if (name.equals("AdaptationSet")) {
                 set = closing || empty ? null : attributes(matcher.group(3));
                 setSegments = false;
             } else if (name.equals("Representation")) {
                 if (closing) {
                     if (representation != null)
-                        result.add(new Representation(set, representation, base, outerSegments || setSegments || ownSegments));
+                        result.add(new Representation(set, representation, base,
+                                periodSegments || setSegments || ownSegments, period));
                     representation = null;
                 } else {
                     representation = empty ? null : attributes(matcher.group(3));
@@ -87,7 +94,7 @@ final class DashManifest {
                 // SegmentTemplate or SegmentList, at Period, AdaptationSet or Representation level.
                 if (representation != null) ownSegments = true;
                 else if (set != null) setSegments = true;
-                else outerSegments = true;
+                else periodSegments = true;
             }
         }
         return result;
