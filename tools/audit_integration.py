@@ -249,3 +249,13 @@ settle_feed = feed_position.split("private static void settle(", 1)[1].split("pr
 assert settle_feed.index("!state.scope.equals(scopeOf(feed))") < settle_feed.index("fromBundles(feed, state.scope)")
 assert settle_feed.index("listOf(feed) != list") < settle_feed.index("manager.D1(landed)")
 print("Feed position anchors are scoped to the current account, feed and view")
+
+
+# Validate pasted addresses before offering the native link route. Preserve URL encoding.
+search_links = next(extension.rglob("SearchLinks.java")).read_text(encoding="utf-8")
+link_for = search_links.split("public static String linkFor(", 1)[1].split("public static boolean isLink(", 1)[0]
+for address in ('text', '"https://www.reddit.com/" + reddit.group(1)', '"https://" + text'):
+    assert f"return checkedUrl({address});" in link_for
+assert "URI uri = new URI(candidate);" in link_for and "uri.getRawAuthority() == null" in link_for
+assert "? candidate : null;" in link_for and "y7.b.b(context, link);" in search_links
+print("Search validates pasted addresses and hands their original URL encoding to Sync")

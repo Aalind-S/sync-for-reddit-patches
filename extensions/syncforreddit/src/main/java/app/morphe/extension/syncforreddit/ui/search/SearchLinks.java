@@ -5,6 +5,10 @@ import android.view.View;
 
 import androidx.annotation.Nullable;
 
+import java.net.MalformedURLException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.URL;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
@@ -83,20 +87,35 @@ public final class SearchLinks {
             return null;
         }
         if (WHOLE.matcher(text).matches()) {
-            return text;
+            return checkedUrl(text);
         }
         Matcher reddit = REDDIT_PATH.matcher(text);
         if (reddit.matches()) {
-            return "https://www.reddit.com/" + reddit.group(1);
+            return checkedUrl("https://www.reddit.com/" + reddit.group(1));
         }
         Matcher host = NO_SCHEME.matcher(text);
         if (host.matches()) {
             String ending = host.group(2).toLowerCase(Locale.ROOT);
             if (host.group(4) != null || COMMON.contains(ending)) {
-                return "https://" + text;
+                return checkedUrl("https://" + text);
             }
         }
         return null;
+    }
+
+    /** Validate without decoding or rebuilding the URL handed to Sync's link handler. */
+    @Nullable
+    private static String checkedUrl(String candidate) {
+        try {
+            URI uri = new URI(candidate);
+            if (uri.getRawAuthority() == null) return null;
+            // URL also recognizes Unicode hostnames, which URI.getHost() leaves unset.
+            URL parsed = uri.toURL();
+            int port = parsed.getPort();
+            return !parsed.getHost().isEmpty() && port >= -1 && port <= 65535 ? candidate : null;
+        } catch (URISyntaxException | MalformedURLException | IllegalArgumentException invalid) {
+            return null;
+        }
     }
 
     /**
