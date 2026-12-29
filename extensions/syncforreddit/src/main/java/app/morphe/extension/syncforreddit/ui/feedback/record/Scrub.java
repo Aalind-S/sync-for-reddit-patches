@@ -170,26 +170,18 @@ public final class Scrub {
      *         the first keeps every earlier one where it was found. Empty where there is none.
      */
     public List<Edit> edits(CharSequence text) {
+        return mentions(text) ? literalEdits(text) : new ArrayList<>();
+    }
+
+    private List<Edit> literalEdits(CharSequence text) {
         List<Edit> found = new ArrayList<>();
-        if (!mentions(text)) {
-            return found;
-        }
         for (int at = 0; at < literals.size(); at++) {
             Matcher matching = literals.get(at).matcher(text);
-            while (matching.find()) {
-                Edit edit = new Edit(matching.start(), matching.end(), replacements.get(at));
-                boolean overlaps = false;
-                for (Edit already : found) {
-                    if (edit.start < already.end && already.start < edit.end) {
-                        overlaps = true;
-                        break;
-                    }
-                }
-                // Hosts first, then secrets, then names: a host inside a longer secret is
-                // already covered by whichever was found first.
-                if (!overlaps) {
-                    found.add(edit);
-                }
+            // Another occurrence can start inside this one. All literals are nonempty.
+            int from = 0;
+            while (matching.find(from)) {
+                found.add(new Edit(matching.start(), matching.end(), replacements.get(at)));
+                from = matching.start() + 1;
             }
         }
         Collections.sort(found, new Comparator<Edit>() {
@@ -198,7 +190,20 @@ public final class Scrub {
                 return one.start - other.start;
             }
         });
-        return found;
+        // Combine overlapping spans before any replacement can break a later match.
+        List<Edit> merged = new ArrayList<>();
+        for (Edit next : found) {
+            int last = merged.size() - 1;
+            if (last < 0 || next.start >= merged.get(last).end) {
+                merged.add(next);
+                continue;
+            }
+            Edit previous = merged.get(last);
+            if (next.end > previous.end) {
+                merged.set(last, new Edit(previous.start, next.end, REMOVED));
+            }
+        }
+        return merged;
     }
 
     /** @return The text with everything private taken out. */
@@ -211,11 +216,15 @@ public final class Scrub {
         // Whole certificates first, before anything inside one is matched piecemeal.
         said = CERTIFICATE.matcher(said).replaceAll("[removed certificate]");
 
-        // Hosts before whole values, so that an address reads as one on a server of the
-        // reader's rather than vanishing: https://[your server]/a/x says what was asked.
-        for (int at = 0; at < literals.size(); at++) {
-            said = literals.get(at).matcher(said)
-                    .replaceAll(Matcher.quoteReplacement(replacements.get(at)));
+        List<Edit> edits = literalEdits(said);
+        if (!edits.isEmpty()) {
+            StringBuilder redacted = new StringBuilder();
+            int start = 0;
+            for (Edit edit : edits) {
+                redacted.append(said, start, edit.start).append(edit.with);
+                start = edit.end;
+            }
+            said = redacted.append(said, start, said.length()).toString();
         }
 
         said = HEADER.matcher(said).replaceAll("$1$2" + REMOVED);
