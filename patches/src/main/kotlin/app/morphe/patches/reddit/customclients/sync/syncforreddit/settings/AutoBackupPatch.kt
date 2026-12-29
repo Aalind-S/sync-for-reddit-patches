@@ -3,6 +3,7 @@ package app.morphe.patches.reddit.customclients.sync.syncforreddit.settings
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.classDefBy
 import app.morphe.patcher.util.returnEarly
 import app.morphe.patches.reddit.customclients.sync.SyncForRedditCompatible
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.extension.sharedExtensionPatch
@@ -78,19 +79,12 @@ val autoBackupPatch = bytecodePatch(
         // then throw `IllegalAccessError` the first time a backup was due.
         val aString = listOf("Ljava/lang/String;")
         listOf(
-            // The folder, the file in it, and whether one has been chosen at all.
+            // The chosen folder and whether it can be used.
             Fingerprint(
                 definingClass = BACKUP_FOLDER,
                 name = "a",
                 parameters = emptyList(),
                 returnType = "Landroid/net/Uri;",
-                accessFlags = PUBLIC_STATIC,
-            ),
-            Fingerprint(
-                definingClass = BACKUP_FOLDER,
-                name = "b",
-                parameters = aString,
-                returnType = "Landroidx/documentfile/provider/DocumentFile;",
                 accessFlags = PUBLIC_STATIC,
             ),
             Fingerprint(
@@ -117,6 +111,14 @@ val autoBackupPatch = bytecodePatch(
                 accessFlags = PUBLIC_STATIC,
             ),
         ).forEach { it.method }
+
+        // The provider implements this abstract method on the captured document tree.
+        val documentFile = "Landroidx/documentfile/provider/DocumentFile;"
+        check(classDefBy(documentFile).methods.any {
+            it.name == "createFile" && it.parameterTypes == listOf("Ljava/lang/String;", "Ljava/lang/String;") &&
+                it.returnType == documentFile && AccessFlags.PUBLIC.isSet(it.accessFlags) &&
+                !AccessFlags.STATIC.isSet(it.accessFlags)
+        }) { "Sync's document provider does not expose DocumentFile.createFile" }
 
         Fingerprint(
             definingClass = AUTO_BACKUP,

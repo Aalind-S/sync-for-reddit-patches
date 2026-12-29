@@ -22,6 +22,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import app.morphe.extension.shared.Logger;
@@ -37,7 +38,7 @@ import app.morphe.extension.shared.Utils;
  * that is the whole of what is added — the file this writes is indistinguishable from the one
  * <i>Backup now</i> writes, and Sync's own <i>Restore from backup</i> lists it beside the rest.
  *
- * <p><b>Nothing of it is reimplemented, deliberately.</b> `pa.q.j4` is the key filter, and it is
+ * <p>`pa.q.j4` is Sync's key filter, and it is
  * asked rather than copied: it drops the account's name, the purchase token, the cached
  * subreddit icons, and the device's last known position, and a copy of that list here would be a
  * copy that goes stale. The same goes for the folder, which is reached through `h8.a` so that a
@@ -113,10 +114,6 @@ public final class AutoBackup {
     }
 
     /** @return How many to leave in the folder, or 0 to leave every one of them. */
-    private static int keep() {
-        return keep(SyncUpSettings.word(KEEP, "0"));
-    }
-
     static int keep(SharedPreferences settings) {
         return keep(SyncUpSettings.word(settings, KEEP, "0"));
     }
@@ -215,11 +212,12 @@ public final class AutoBackup {
                 if (since < every()) {
                     return;
                 }
-                boolean written = toFolder && writeOne();
+                boolean written = toFolder && writeOne(scheduledAccount);
                 if (toS3 && S3Backup.sendAutomatically(s3Account)) {
+                    written = true;
+                }
+                if (written) {
                     noteWritten(scheduledAccount, System.currentTimeMillis());
-                } else if (written) {
-                    noteWritten(SyncUpSettings.account(), System.currentTimeMillis());
                 }
             } catch (Exception ex) {
                 Logger.printInfo(() -> "backup: could not be thought about: " + ex);
@@ -232,17 +230,30 @@ public final class AutoBackup {
      *
      * @return Whether one was written.
      */
-    private static boolean writeOne() {
+    private static boolean writeOne(String account) {
         Context context = Utils.getContext();
         if (context == null) {
             return false;
         }
         try {
-            JSONObject carrying = settings(t7.z.g(ASKING));
-            int keys = carrying.length();
+            if (!Objects.equals(account, SyncUpSettings.account())) return false;
+            SharedPreferences source = t7.z.g(ASKING);
+            Uri tree = h8.a.a();
+            if (tree == null) return false;
+            DocumentFile folder = DocumentFile.fromTreeUri(context, tree);
+            if (folder == null) return false;
+
+            int keeping = keep(source);
+            JSONObject carrying = settings(source);
+            byte[] contents = carrying.toString(4).getBytes(Charset.forName("UTF-8"));
+            // Stop a stale operation before creating a file. Keep this folder for cleanup too.
+            if (source != t7.z.g(ASKING) || !tree.equals(h8.a.a())
+                    || !Objects.equals(account, SyncUpSettings.account())) {
+                return false;
+            }
 
             String named = PREFIX + new SimpleDateFormat(STAMP, Locale.US).format(new Date());
-            DocumentFile file = h8.a.b(named);
+            DocumentFile file = folder.createFile("text/plain", named + SUFFIX);
             if (file == null) {
                 Logger.printInfo(() -> "backup: the folder would not take " + named);
                 return false;
@@ -256,12 +267,12 @@ public final class AutoBackup {
                 }
                 // Four spaces, as Sync writes it, so that a reader opening one of each cannot
                 // tell them apart.
-                to.write(carrying.toString(4).getBytes(Charset.forName("UTF-8")));
+                to.write(contents);
             }
 
-            Logger.printInfo(() -> "backup: wrote " + named + SUFFIX + " with " + keys
+            Logger.printInfo(() -> "backup: wrote " + named + SUFFIX + " with " + carrying.length()
                     + " settings");
-            prune();
+            prune(folder, keeping);
             return true;
         } catch (Exception ex) {
             Logger.printInfo(() -> "backup: could not be written: " + ex);
@@ -324,20 +335,9 @@ public final class AutoBackup {
      * taken that is not named exactly as Sync names a backup, and the default is to keep every
      * one of them: a reader who has not asked for old backups to go does not lose any.
      */
-    private static void prune() {
-        int keeping = keep();
-        if (keeping <= 0) {
-            return;
-        }
-        Context context = Utils.getContext();
-        if (context == null) {
-            return;
-        }
+    private static void prune(DocumentFile folder, int keeping) {
+        if (keeping <= 0) return;
         try {
-            DocumentFile folder = DocumentFile.fromTreeUri(context, h8.a.a());
-            if (folder == null) {
-                return;
-            }
             DocumentFile[] held = folder.listFiles();
             if (held == null) {
                 return;

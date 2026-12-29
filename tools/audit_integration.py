@@ -152,3 +152,16 @@ assert 'it.getAttribute("android:key") == BAR_CATEGORY' in glass_index
 assert "bar.parentNode.removeChild(bar)" in glass_index
 assert '"res/xml/$SEARCH_XML.xml"' in glass.split("Styles.add(", 1)[1].split("GatheredSettings.searchOn", 1)[0]
 print("Glass search keeps the shared floating bar setting at its installed source")
+
+
+# Local automatic backups create and prune files through the same captured document tree.
+auto_backup = next(extension.rglob("AutoBackup.java")).read_text(encoding="utf-8")
+local_write = auto_backup.split("private static boolean writeOne(", 1)[1].split("static String asText(", 1)[0]
+local_prune = auto_backup.split("private static void prune(", 1)[1].split("// endregion", 1)[0]
+assert "DocumentFile.fromTreeUri(context, tree)" in local_write
+assert 'folder.createFile("text/plain", named + SUFFIX)' in local_write
+assert "prune(folder, keeping);" in local_write and "folder.listFiles()" in local_prune
+assert "h8.a.a()" not in local_prune and "SyncUpSettings." not in local_prune
+assert local_write.index("source != t7.z.g(ASKING)") < local_write.index("folder.createFile")
+assert "writeOne(scheduledAccount)" in auto_backup and "noteWritten(scheduledAccount," in auto_backup
+print("Local backup uses one settings source and document tree for writing and cleanup")

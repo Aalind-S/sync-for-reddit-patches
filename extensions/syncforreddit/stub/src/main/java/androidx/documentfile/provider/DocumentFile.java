@@ -14,6 +14,8 @@ public abstract class DocumentFile {
         throw new UnsupportedOperationException("Stub");
     }
 
+    public abstract DocumentFile createFile(String mimeType, String displayName);
+
     public abstract Uri getUri();
 
     public abstract String getName();
