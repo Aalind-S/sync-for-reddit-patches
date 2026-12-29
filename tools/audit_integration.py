@@ -182,3 +182,19 @@ assert online_delivery.index("wantedOnline(still, picture") < online_delivery.in
 assert online_delivery.index("!still.isAttachedToWindow()") < online_delivery.index("render(still, picture)")
 assert "service.equals(known.onlineFrom) ? known.online : null" in ai_pictures
 print("AI online delivery checks the active image, request and provider before caching or drawing")
+
+
+# The draft may reuse the uploaded MP4 after a definite refusal. Ambiguous writes must
+# keep the marker consumed so a transport failure cannot cause a duplicate comment.
+video_comments = next(extension.rglob("VideoComments.java")).read_text(encoding="utf-8")
+video_submission = video_comments.split("public static Response submit(", 1)[1].split(
+    "private static Response posted(", 1
+)[0]
+claimed = video_submission.index("RedditMediaUpload.claim(marker)")
+sent = video_submission.index("WebUploads.comment(")
+ambiguous = video_submission.index("catch (WebUploads.CommentUnconfirmed")
+rejected = video_submission.index("catch (IOException | JSONException")
+assert claimed < sent < ambiguous < rejected
+assert "allowRetry(" not in video_submission[:rejected]
+assert video_submission.count("RedditMediaUpload.allowRetry(marker, video)") == 1
+print("MP4 drafts regain their attachment only after a definite submission failure")

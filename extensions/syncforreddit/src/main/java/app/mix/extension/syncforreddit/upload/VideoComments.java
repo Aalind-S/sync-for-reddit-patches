@@ -57,6 +57,8 @@ public final class VideoComments {
             Log.w(TAG, "video comment unconfirmed: " + error.getMessage());
             return error(request, CommentSubmission.VIDEO_UNCONFIRMED);
         } catch (IOException | JSONException error) {
+            // Payload construction and definite refusals leave the draft safe to retry.
+            RedditMediaUpload.allowRetry(marker, video);
             Log.w(TAG, "video comment failed: " + error.getClass().getSimpleName());
             return error(request, error.getMessage() == null ? "Video comment failed" : error.getMessage());
         }

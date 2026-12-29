@@ -102,6 +102,9 @@ public final class WebUploads {
     /**
      * Posts a rich-text comment through the website and returns the created comment's thing data,
      * or {@code null} when it was created but could not be read back.
+     *
+     * @throws CommentUnconfirmed if the write may have succeeded
+     * @throws IOException if the write was not attempted or Reddit refused it
      */
     public static JSONObject comment(String owner, String parent, String content, String media) throws IOException {
         // Held until the comment is sent so an account switch cannot swap the cookies in between.

@@ -51,6 +51,11 @@ final class RedditMediaUpload {
         }
     }
 
+    /** Restores a claimed attachment only after a submission that did not post. */
+    static void allowRetry(String marker, Staged video) {
+        STAGED.putIfAbsent(marker, video);
+    }
+
     private static final String TAG = "MixSyncUpload";
     private static final int TIMEOUT_MS = 30_000;
     private static final int POSTER_QUALITY = 90;
