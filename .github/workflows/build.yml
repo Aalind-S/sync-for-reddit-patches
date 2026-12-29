@@ -22,6 +22,13 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
+      - name: Test Hacker News Markdown on the JVM
+        run: |
+          test_classes="$(mktemp -d)"
+          javac -d "$test_classes" \
+            extensions/syncforreddit/src/main/java/app/mix/extension/syncforreddit/feeds/HackerNewsMarkdown.java \
+            tests/jvm/feeds/HackerNewsMarkdownTest.java
+          java -cp "$test_classes" app.mix.extension.syncforreddit.feeds.HackerNewsMarkdownTest
       - name: Check settings and patch dependencies
         run: python3 tools/audit_integration.py
       - name: Test web, archive and backup behavior on the JVM

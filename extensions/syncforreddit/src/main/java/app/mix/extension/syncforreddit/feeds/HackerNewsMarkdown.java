@@ -32,20 +32,33 @@ public class HackerNewsMarkdown {
             return "";
         }
 
-        String text = html;
-
-        // Code first, so that markup inside a block is not itself converted.
-        text = replace(CODE, text, new Replacer() {
-            @Override
-            public String replace(Matcher matcher) {
-                StringBuilder indented = new StringBuilder("\n");
-                for (String line : unescape(matcher.group(1)).split("\n")) {
-                    indented.append("    ").append(line).append("\n");
-                }
-                return indented.toString();
+        // Keep code out of the prose replacements: decoded angle brackets are literal code.
+        Matcher code = CODE.matcher(html);
+        if (!code.find()) return prose(html);
+        StringBuilder markdown = new StringBuilder();
+        int start = 0;
+        do {
+            appendBlock(markdown, prose(html.substring(start, code.start())));
+            start = code.end();
+            if (code.group(1).isEmpty()) continue;
+            StringBuilder indented = new StringBuilder();
+            for (String line : unescape(code.group(1)).split("\n")) {
+                if (indented.length() > 0) indented.append('\n');
+                indented.append("    ").append(line);
             }
-        });
+            appendBlock(markdown, indented.toString());
+        } while (code.find());
+        appendBlock(markdown, prose(html.substring(start)));
+        return markdown.toString();
+    }
 
+    private static void appendBlock(StringBuilder markdown, String block) {
+        if (block.isEmpty()) return;
+        if (markdown.length() > 0) markdown.append("\n\n");
+        markdown.append(block);
+    }
+
+    private static String prose(String text) {
         text = replace(LINK, text, new Replacer() {
             @Override
             public String replace(Matcher matcher) {
