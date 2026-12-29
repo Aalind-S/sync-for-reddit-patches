@@ -6,6 +6,8 @@
  */
 package app.mix.extension.syncforreddit.web;
 
+import java.util.Locale;
+
 public final class RedditWeb {
     public static final String OAUTH_BASE = "https://oauth.reddit.com";
     static final String WWW_BASE = "https://www.reddit.com";
@@ -17,7 +19,9 @@ public final class RedditWeb {
 
     /** Match an actual Reddit domain label boundary. */
     public static boolean isRedditHost(String host) {
-        return host != null && ("reddit.com".equals(host) || host.endsWith(".reddit.com"));
+        if (host == null) return false;
+        String normalized = host.toLowerCase(Locale.ROOT);
+        return "reddit.com".equals(normalized) || normalized.endsWith(".reddit.com");
     }
 
     private RedditWeb() {
