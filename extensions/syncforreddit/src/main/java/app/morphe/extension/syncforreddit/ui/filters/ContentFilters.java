@@ -99,6 +99,8 @@ public final class ContentFilters {
                 }
             });
 
+    private static java.util.List<?> collapseRules;
+
     private static final String REGEX = "regex:";
 
     private static final Map<Integer, ArrayList<String>> lists = new HashMap<>();
@@ -146,6 +148,8 @@ public final class ContentFilters {
     /** Called where Sync's store is made again, which it is when the account changes. */
     public static synchronized void forget() {
         lists.clear();
+        leftOut.clear();
+        collapseRules = null;
     }
 
     /** @return What Sync's filter screen calls a list of ours, or null where it is Sync's. */
@@ -235,7 +239,7 @@ public final class ContentFilters {
      * Called as Sync reads a comment into a thread, beside where it applies its own user
      * filters. Marks the comment filtered, or collapses it, where a rule says to.
      */
-    public static void filterComment(@Nullable ContentValues comment) {
+    public static synchronized void filterComment(@Nullable ContentValues comment) {
         if (comment == null) {
             return;
         }
@@ -243,15 +247,24 @@ public final class ContentFilters {
             boolean leaving = LEAVE_OUT.equals(SyncUpSettings.word(MODE_KEY, STUB));
             String id = comment.getAsString("_id");
             String parent = comment.getAsString("parent_id");
-            if (leaving && parent != null) {
-                boolean underOne;
-                synchronized (leftOut) {
-                    underOne = leftOut.contains(parent);
+            // A later page may arrive after a filter edit, before its parents are re-read.
+            if (leaving) {
+                ArrayList<String> users = listFor(COMMENT_USERS);
+                ArrayList<String> words = listFor(COMMENT_WORDS);
+                Integer low = limit(LOWEST_KEY);
+                Integer high = limit(HIGHEST_KEY);
+                if (!java.util.Arrays.asList(users, words, low, high).equals(collapseRules)) {
+                    leftOut.clear();
+                    collapseRules = java.util.Arrays.asList(snapshot(users), snapshot(words), low, high);
                 }
-                if (underOne) {
+                if (id != null) leftOut.remove("t1_" + id);
+                if (parent != null && leftOut.contains(parent)) {
                     leaveOut(comment, id);
                     return;
                 }
+            } else if (collapseRules != null) {
+                leftOut.clear();
+                collapseRules = null;
             }
             String why = why(comment);
             if (why == null) {
@@ -271,9 +284,7 @@ public final class ContentFilters {
     private static void leaveOut(ContentValues comment, @Nullable String id) {
         comment.put("collapsed", 1);
         if (id != null) {
-            synchronized (leftOut) {
-                leftOut.add("t1_" + id);
-            }
+            leftOut.add("t1_" + id);
         }
     }
 
@@ -319,6 +330,8 @@ public final class ContentFilters {
         if (score != null && (hidden == null || hidden == 0)) {
             Integer lowest = limit(LOWEST_KEY);
             Integer highest = limit(HIGHEST_KEY);
+            // Inverted custom limits would exclude every visible score.
+            if (lowest != null && highest != null && lowest > highest) return null;
             if (lowest != null && score < lowest) {
                 return "its score";
             }
