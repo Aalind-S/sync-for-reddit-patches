@@ -60,6 +60,9 @@ public final class DeleteDownload {
         if (!"content".equals(uri.getScheme())) return false;
         ContentResolver resolver = context.getContentResolver();
         if (DocumentsContract.isDocumentUri(context, uri)) {
+            // A document URI may name an entire directory, including all its children.
+            String type = resolver.getType(uri);
+            if (type == null || DocumentsContract.Document.MIME_TYPE_DIR.equals(type)) return false;
             return DocumentsContract.deleteDocument(resolver, uri);
         }
         // A collection delete can remove multiple files. Never guess by display name

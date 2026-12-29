@@ -30,6 +30,10 @@ class DownloadTest {
     }
     static class ContentResolver {
         int calls, result;
+        String getType(Uri uri) {
+            if (uri.getPath().endsWith("/missing")) return null;
+            return uri.getPath().endsWith("/directory") ? DocumentsContract.Document.MIME_TYPE_DIR : "image/jpeg";
+        }
         int delete(Uri uri, Object selection, Object args) {
             calls++;
             if (result < 0) throw new SecurityException();
@@ -37,6 +41,7 @@ class DownloadTest {
         }
     }
     static class DocumentsContract {
+        static class Document { static final String MIME_TYPE_DIR = "vnd.android.document/directory"; }
         static boolean isDocumentUri(Context c, Uri uri) { return "docs".equals(uri.getAuthority()); }
         static boolean deleteDocument(ContentResolver r, Uri uri) { return r.delete(uri, null, null) == 1; }
     }
@@ -61,6 +66,9 @@ class DownloadTest {
         check(item, 1, 1, true);
         check(item, 0, 1, false);
         check(item, -1, 1, false);
+        check("content://docs/document/missing", 1, 0, false);
+        check("content://docs/document/directory", 1, 0, false);
+        check("content://docs/document/a", 0, 1, false);
         check("content://docs/document/a", -1, 1, false);
         check("content://docs/document/a", 1, 1, true);
         check("content://media/external/images/media", 1, 0, false);
@@ -70,10 +78,16 @@ class DownloadTest {
             File target = temp.resolve("same.jpg").toFile();
             check(target.toURI().toString(), 0, 0, false);
             assert target.createNewFile();
+            java.nio.file.Path other = java.nio.file.Files.createDirectory(temp.resolve("other")).resolve("same.jpg");
+            java.nio.file.Files.createFile(other);
             check(temp.toUri().toString(), 0, 0, false);
             check(target.toURI().toString(), 0, 0, true);
-            assert !target.exists();
+            assert !target.exists() && java.nio.file.Files.exists(other);
+            check(target.toURI().toString(), 0, 0, false);
+            assert java.nio.file.Files.exists(other);
         } finally {
+            java.nio.file.Files.deleteIfExists(temp.resolve("other/same.jpg"));
+            java.nio.file.Files.deleteIfExists(temp.resolve("other"));
             java.nio.file.Files.deleteIfExists(temp.resolve("same.jpg"));
             java.nio.file.Files.delete(temp);
         }
