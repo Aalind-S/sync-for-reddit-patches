@@ -118,6 +118,9 @@ public final class KeywordFilters {
         boolean whole = last > 1 && keyword.charAt(0) == '"' && keyword.charAt(last) == '"';
         String text = whole ? keyword.substring(1, last) : keyword;
         String body = loose ? spaced(fold(text)) : Pattern.quote(text);
+        // Loose matching can remove every character (e.g. a pasted nonbreaking space).
+        // An empty literal pattern would hide every post. Explicit regexes are handled above.
+        if (body.isEmpty()) return null;
         return Pattern.compile(whole ? NOT_AFTER_WORD + body + NOT_BEFORE_WORD : body, flags);
     }
 
@@ -147,7 +150,8 @@ public final class KeywordFilters {
         for (String keyword : keywords) {
             if (keyword == null || keyword.trim().isEmpty() || off.contains(keyword)) continue;
             try {
-                compiled.add(compile(keyword, loose, flags));
+                Pattern pattern = compile(keyword, loose, flags);
+                if (pattern != null) compiled.add(pattern);
             } catch (PatternSyntaxException ignored) {
                 // Possible with keywords added before this patch. The add dialog refuses invalid ones.
             }
