@@ -64,9 +64,10 @@ public final class FixRedditVideoDownloadPatch {
             String result = null;
             long bestArea = Long.MAX_VALUE, bestRate = Long.MAX_VALUE;
             for (DashManifest.Representation rep : DashManifest.representations(text)) {
-                if (rep.segmented || rep.base == null || !"video".equals(kind(rep))) continue;
+                if (rep.segmented || rep.base == null) continue;
                 String url = resolve(manifestUrl, rep.base);
-                if (url == null || !identity.equals(RedditVideoLinkExtension.videoPath(url))
+                if (url == null || !"video".equals(kind(rep, url))
+                        || !identity.equals(RedditVideoLinkExtension.videoPath(url))
                         || !new URI(url).getPath().toLowerCase(Locale.ROOT).endsWith(".mp4")) continue;
                 long area = (long) dimension(rep.attribute("width")) * dimension(rep.attribute("height"));
                 if (area <= 0) area = Long.MAX_VALUE;
@@ -96,10 +97,10 @@ public final class FixRedditVideoDownloadPatch {
         long videoRate = -1, videoArea = -1, audioRate = -1;
         for (DashManifest.Representation representation : DashManifest.representations(manifest)) {
             if (representation.segmented || representation.base == null) continue;
-            String kind = kind(representation);
-            if (kind == null) continue;
             String url = resolve(manifestUrl, representation.base);
             if (url == null) continue;
+            String kind = kind(representation, url);
+            if (kind == null) continue;
             long rate = bandwidth(representation);
             if (kind.equals("video")) {
                 long area = (long) dimension(representation.attribute("width")) * dimension(representation.attribute("height"));
@@ -117,13 +118,15 @@ public final class FixRedditVideoDownloadPatch {
     }
 
     /** "video", "audio" or null; the Representation's own type wins over its AdaptationSet's. */
-    static String kind(DashManifest.Representation representation) {
+    private static String kind(DashManifest.Representation representation, String url) {
         String kind = kind(representation.attributes.get("mimeType"), representation.attributes.get("contentType"));
         if (kind == null && representation.set != null)
             kind = kind(representation.set.get("mimeType"), representation.set.get("contentType"));
         if (kind != null) return kind.isEmpty() ? null : kind;
-        // No type at all: Sync 23033's own rule, a file name with "audio" is the audio track.
-        if (representation.base.toLowerCase(Locale.ROOT).contains("audio")) return "audio";
+        // Some Reddit manifests declare no type. Only the filename is an audio hint.
+        String path = URI.create(url).getRawPath();
+        String filename = path.substring(path.lastIndexOf('/') + 1);
+        if (filename.toLowerCase(Locale.ROOT).contains("audio")) return "audio";
         return dimension(representation.attribute("width")) > 0 && dimension(representation.attribute("height")) > 0 ? "video" : null;
     }
 
