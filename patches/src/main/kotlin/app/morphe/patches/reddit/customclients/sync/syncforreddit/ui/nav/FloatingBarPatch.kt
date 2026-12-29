@@ -93,7 +93,7 @@ private val floatingBarSettingsPatch = resourcePatch(
             }
             document.createElement(LIST).let { row ->
                 row.setAttribute("android:key", "${KEY}_glass")
-                row.setAttribute("android:title", "Bar background")
+                row.setAttribute("android:title", "Floating bar background")
                 row.setAttribute("android:summary", "%s")
                 row.setAttribute("android:entries", "@array/${KEY}_glass_entries")
                 row.setAttribute("android:entryValues", "@array/${KEY}_glass_values")

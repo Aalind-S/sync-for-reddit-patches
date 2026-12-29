@@ -103,9 +103,10 @@ private const val SCREEN_ID = "8600"
 private const val COLORS_SCREEN_ID = "8602"
 private const val COLORS_REFERENCE = "SYNC_UP_GLASS_COLORS"
 private const val COLORS_XML = "cat_sync_up_glass_colors"
+private const val SEARCH_XML = "${SCREEN_XML}_search"
 
 /**
- * A copy of the floating bar's Bar background row, on the Glass page, since in the Glass style
+ * A copy of the Floating bar background row on the Glass page, since in the Glass style
  * it says whether the bar takes the Glass opacity at all. Its own words, the same as the bar's:
  * the two patches do not depend on each other, and the page hides the copy where the floating
  * bar is not in the build.
@@ -249,10 +250,11 @@ internal val glassLookSettingsPatch = resourcePatch(
         // Glass's pages are led to from the Style page, never copied onto the Sync Up screen.
         Styles.add(Styles.Style(
             "glass", "Glass", "Which parts are glass, its colors, corners, the wash, and motion",
-            SCREEN_REFERENCE, listOf("res/xml/$SCREEN_XML.xml", "res/xml/$COLORS_XML.xml"), 1,
+            SCREEN_REFERENCE,
+            listOf("res/xml/$SCREEN_XML.xml", "res/xml/$COLORS_XML.xml", "res/xml/$SEARCH_XML.xml"), 1,
         ))
         GatheredSettings.notGathered(MAIN_KEY)
-        GatheredSettings.searchOn(SCREEN_XML, "Glass", ICON, reference = SCREEN_REFERENCE)
+        GatheredSettings.searchOn(SEARCH_XML, "Glass", ICON, reference = SCREEN_REFERENCE)
         GatheredSettings.searchOn(COLORS_XML, COLORS_TITLE, ICON, reference = COLORS_REFERENCE)
 
         document("res/values/integers.xml").use { document ->
@@ -372,7 +374,7 @@ internal val glassLookSettingsPatch = resourcePatch(
             }
             document.createElement(LIST).apply {
                 setAttribute("android:key", BAR_KEY)
-                setAttribute("android:title", "Bar background")
+                setAttribute("android:title", "Floating bar background")
                 setAttribute("android:summary", "%s")
                 setAttribute("android:entries", "@array/${KEY}_bar_glass_entries")
                 setAttribute("android:entryValues", "@array/${KEY}_bar_glass_values")
@@ -380,6 +382,16 @@ internal val glassLookSettingsPatch = resourcePatch(
                 bar.appendChild(this)
             }
             screen.appendChild(bar)
+        }
+
+        // The owning patch puts the shared background control on General, which Sync indexes.
+        // Exclude the Glass copy from search even in builds where the floating bar is absent.
+        get("res/xml/$SCREEN_XML.xml").copyTo(get("res/xml/$SEARCH_XML.xml"), overwrite = true)
+        document("res/xml/$SEARCH_XML.xml").use { document ->
+            val categories = document.getElementsByTagName("PreferenceCategory")
+            val bar = (0 until categories.length).map { categories.item(it) as Element }
+                .single { it.getAttribute("android:key") == BAR_CATEGORY }
+            bar.parentNode.removeChild(bar)
         }
 
         // Glass's colors: Sync's own preview, which the extension draws as glass in Glass's

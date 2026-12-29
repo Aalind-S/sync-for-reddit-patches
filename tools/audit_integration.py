@@ -135,3 +135,20 @@ assert "OptionalHapticTrigger.missingKeys()" in haptics_finalize
 assert "listOf(SCREEN_XML, SEARCH_XML)" in haptics_finalize
 assert 'it.getAttribute("android:key") in missing' in haptics_finalize
 print("Optional haptics rows and search entries share the installed-patch filter")
+
+
+# General owns the floating bar search result. Glass keeps a copy for its UI only, so a
+# build without the floating bar cannot expose the setting from the Glass search index.
+glass = next(code for path, code in files.items() if path.name == "GlassLookPatch.kt")
+floating_bar = next(code for path, code in files.items() if path.name == "FloatingBarPatch.kt")
+assert 'private const val BAR_KEY = "sync_up_bar_glass"' in glass
+assert 'private const val KEY = "sync_up_bar"' in floating_bar
+assert 'row.setAttribute("android:key", "${KEY}_glass")' in floating_bar
+assert 'GatheredSettings.searchOn(SEARCH_XML, "Glass", ICON, reference = SCREEN_REFERENCE)' in glass
+glass_index = glass.split('document("res/xml/$SEARCH_XML.xml").use', 1)[1].split(
+    "// Glass's colors", 1
+)[0]
+assert 'it.getAttribute("android:key") == BAR_CATEGORY' in glass_index
+assert "bar.parentNode.removeChild(bar)" in glass_index
+assert '"res/xml/$SEARCH_XML.xml"' in glass.split("Styles.add(", 1)[1].split("GatheredSettings.searchOn", 1)[0]
+print("Glass search keeps the shared floating bar setting at its installed source")
