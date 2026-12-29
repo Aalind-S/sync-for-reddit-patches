@@ -103,7 +103,6 @@ private const val SCREEN_ID = "8600"
 private const val COLORS_SCREEN_ID = "8602"
 private const val COLORS_REFERENCE = "SYNC_UP_GLASS_COLORS"
 private const val COLORS_XML = "cat_sync_up_glass_colors"
-private const val SEARCH_XML = "${SCREEN_XML}_search"
 
 /**
  * A copy of the Floating bar background row on the Glass page, since in the Glass style
@@ -122,6 +121,7 @@ private const val COLORS_TITLE = "Glass colors"
 private const val PREVIEW_ROW = "com.laurencedawson.reddit_sync.ui.preferences.custom.ThemePreviewPreference"
 private const val SCREEN_REFERENCE = "SYNC_UP_GLASS"
 private const val SCREEN_XML = "cat_sync_up_glass"
+private const val SEARCH_XML = "${SCREEN_XML}_search"
 private const val SCREEN = "Lapp/morphe/extension/syncforreddit/ui/glass/GlassScreen;"
 private const val ICON = "outline_color_lens_24"
 
