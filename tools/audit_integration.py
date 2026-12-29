@@ -227,3 +227,14 @@ failed_lookup = empty_album.index("throw failure;")
 write_miss = empty_album.index("cache.put(albumId, images);")
 assert cached_result < use_images < failed_lookup < write_miss
 print("Imgur album misses preserve concurrently recovered images")
+
+
+# A failed forced RedGifs refresh must not leave the refused token eligible for reuse.
+redgifs_tokens = (extension / "app/mix/extension/shared/fixes/redgifs/RedgifsTokenManager.java").read_text(encoding="utf-8")
+redgifs_refresh = redgifs_tokens.split("boolean forceRefresh)", 1)[1].split("public static String getEmulatedOAuthResponseBody", 1)[0]
+assert (redgifs_refresh.index("synchronized (tokenMap)") <
+        redgifs_refresh.index("if (forceRefresh) tokenMap.remove(userAgent)") <
+        redgifs_refresh.index("RedgifsToken token = tokenMap.get(userAgent)") <
+        redgifs_refresh.index("String accessToken = getToken(chain, userAgent)") <
+        redgifs_refresh.index("tokenMap.put(userAgent, token)"))
+print("RedGifs evicts a refused token before attempting its replacement")

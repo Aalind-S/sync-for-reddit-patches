@@ -86,9 +86,12 @@ public class RedgifsTokenManager {
     public static RedgifsToken refreshToken(Interceptor.Chain chain, String userAgent, boolean forceRefresh)
             throws IOException, JSONException {
         synchronized (tokenMap) {
+            // A refused token must stay evicted even if the replacement request fails.
+            if (forceRefresh) tokenMap.remove(userAgent);
+
             // Reference: https://github.com/JeffreyCA/Apollo-ImprovedCustomApi/pull/67
             RedgifsToken token = tokenMap.get(userAgent);
-            if (!forceRefresh && token != null && token.isValid()) {
+            if (token != null && token.isValid()) {
                 return token;
             }
 
