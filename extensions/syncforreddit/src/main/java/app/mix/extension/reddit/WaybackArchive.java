@@ -71,14 +71,27 @@ public final class WaybackArchive {
         return url == null ? null : replay(url, originalRequest);
     }
 
+    public static Response fetchVideo(String originalUrl, Request originalRequest) {
+        String url = archiveUrl(originalUrl, originalRequest.header("User-Agent"));
+        return url == null ? null : replayVideo(url, originalRequest);
+    }
+
     /**
      * The archived file at a Wayback replay address, from the file cache when it was replayed
      * before. Videos stream to the caller and are saved in the background. Other files are read
      * whole, since their callers read them whole too.
      */
     public static Response replay(String url, Request originalRequest) {
+        return replay(url, originalRequest, false);
+    }
+
+    public static Response replayVideo(String url, Request originalRequest) {
+        return replay(url, originalRequest, true);
+    }
+
+    private static Response replay(String url, Request originalRequest, boolean videoOnly) {
         String range = originalRequest.header("Range");
-        Response cached = cachedFile(url, range, originalRequest);
+        Response cached = cachedFile(url, range, originalRequest, videoOnly);
         if (cached != null) return cached;
         try {
             String userAgent = originalRequest.header("User-Agent");
@@ -94,9 +107,14 @@ public final class WaybackArchive {
                 response.close();
                 return null;
             }
-            if (response.body() == null) return response;
-            MediaType type = response.body().contentType();
-            if (type != null && "video".equals(type.type())) {
+            ResponseBody body = response.body();
+            MediaType type = body == null ? null : body.contentType();
+            if (videoOnly && !isVideo(type)) {
+                response.close();
+                return null;
+            }
+            if (body == null) return response;
+            if (isVideo(type)) {
                 saveInBackground(url, userAgent);
                 return response;
             }
@@ -118,22 +136,33 @@ public final class WaybackArchive {
         return url != null && url.startsWith("https://web.archive.org/web/");
     }
 
-    /** The archived file at a Wayback replay address when it is already on the device, else null. */
-    public static byte[] cachedBody(String url) {
+    /** An archived video already on the device, if a complete video was cached. */
+    public static byte[] cachedVideoBody(String url) {
         byte[] stored = ArchiveResponseCache.FILES.get(url);
         if (stored == null) return null;
         int split = 0;
         while (split < stored.length && stored[split] != '\n') split++;
-        return split >= stored.length ? null : Arrays.copyOfRange(stored, split + 1, stored.length);
+        if (split >= stored.length || !isVideo(cachedType(stored, split))) return null;
+        return Arrays.copyOfRange(stored, split + 1, stored.length);
     }
 
-    private static Response cachedFile(String url, String range, Request request) {
+    private static MediaType cachedType(byte[] stored, int split) {
+        return MediaType.parse(new String(stored, 0, split, StandardCharsets.UTF_8));
+    }
+
+    private static boolean isVideo(MediaType type) {
+        return type != null && "video".equals(type.type());
+    }
+
+    private static Response cachedFile(String url, String range, Request request, boolean videoOnly) {
         byte[] stored = ArchiveResponseCache.FILES.get(url);
         if (stored == null) return null;
         int split = 0;
         while (split < stored.length && stored[split] != '\n') split++;
         if (split >= stored.length) return null;
-        MediaType type = MediaType.parse(new String(stored, 0, split, StandardCharsets.UTF_8));
+        MediaType type = cachedType(stored, split);
+        // Older bundles could store a successful HTML error page at a video replay URL.
+        if (videoOnly && !isVideo(type)) return null;
         int start = split + 1;
         int size = stored.length - start;
         int from = 0;
@@ -180,10 +209,11 @@ public final class WaybackArchive {
             if (userAgent != null) builder.header("User-Agent", userAgent);
             try (Response response = client.newCall(builder.build()).execute()) {
                 ResponseBody body = response.body();
-                long length = body == null ? -1 : body.contentLength();
-                if (response.code() == 200 && length > 0
-                        && length < ArchiveResponseCache.FILES.maxEntryBytes()) {
-                    saveFile(url, body.contentType(), body.bytes());
+                if (response.code() != 200 || body == null || response.header("Content-Range") != null) return;
+                MediaType type = body.contentType();
+                long length = body.contentLength();
+                if (isVideo(type) && length > 0 && length < ArchiveResponseCache.FILES.maxEntryBytes()) {
+                    saveFile(url, type, body.bytes());
                 }
             } catch (Exception error) {
                 Log.w(TAG, "Archive file save failed: " + error.getClass().getSimpleName());

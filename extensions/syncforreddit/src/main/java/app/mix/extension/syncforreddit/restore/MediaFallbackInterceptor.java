@@ -647,7 +647,7 @@ public final class MediaFallbackInterceptor implements Interceptor {
         String url = WaybackArchive.archiveUrl(candidate, userAgent);
         if (url == null) return null;
         Request probe = original.newBuilder().header("Range", "bytes=0-0").build();
-        Response video = WaybackArchive.fetch(candidate, probe);
+        Response video = WaybackArchive.replayVideo(url, probe);
         if (video == null) return null;
         try (Response archived = video) {
             if (!isVideo(archived)) return null;
@@ -659,7 +659,7 @@ public final class MediaFallbackInterceptor implements Interceptor {
     private static Response gfycatVideo(Request original, String id) throws IOException {
         String video = archivedGfycatVideo(id, original);
         if (video == null) throw new IOException("Gfycat video not archived");
-        Response response = WaybackArchive.replay(video, original);
+        Response response = WaybackArchive.replayVideo(video, original);
         if (response == null) throw new IOException("Gfycat archived video unavailable");
         if (isVideo(response)) return response.newBuilder().request(original).build();
         response.close();
@@ -671,7 +671,7 @@ public final class MediaFallbackInterceptor implements Interceptor {
         String[] candidates = original.endsWith(".mp4") ? new String[] {original}
                 : new String[] {original, original.replaceFirst("\\.\\w+$", ".mp4")};
         for (String candidate : candidates) {
-            Response archive = WaybackArchive.fetch(candidate, request);
+            Response archive = WaybackArchive.fetchVideo(candidate, request);
             if (archive == null) continue;
             if (isVideo(archive)) {
                 response.close();
@@ -742,7 +742,7 @@ public final class MediaFallbackInterceptor implements Interceptor {
         try {
             if (WaybackArchive.isReplay(videoUrl)) {
                 // Reading a frame straight from the Wayback Machine stalls on its slow replay.
-                byte[] video = WaybackArchive.cachedBody(videoUrl);
+                byte[] video = WaybackArchive.cachedVideoBody(videoUrl);
                 if (video == null) video = download(request, videoUrl);
                 if (video == null) return null;
                 retriever.setDataSource(new BytesSource(video));
@@ -769,8 +769,8 @@ public final class MediaFallbackInterceptor implements Interceptor {
 
     /** A replayed file small enough to hold whole. */
     private static byte[] download(Request request, String replayUrl) {
-        Response replay = WaybackArchive.replay(replayUrl, request.newBuilder().removeHeader("Range").build());
-        if (replay == null || replay.body() == null) return null;
+        Response replay = WaybackArchive.replayVideo(replayUrl, request.newBuilder().removeHeader("Range").build());
+        if (replay == null) return null;
         try (Response response = replay) {
             long length = response.body().contentLength();
             return length > 0 && length <= MAX_FRAME_SOURCE_BYTES ? response.body().bytes() : null;

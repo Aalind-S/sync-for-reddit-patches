@@ -198,3 +198,19 @@ assert claimed < sent < ambiguous < rejected
 assert "allowRetry(" not in video_submission[:rejected]
 assert video_submission.count("RedditMediaUpload.allowRetry(marker, video)") == 1
 print("MP4 drafts regain their attachment only after a definite submission failure")
+
+
+# A successful HTML replay must never be published by the video cache writer or
+# returned to playback or first-frame extraction as a cached video.
+wayback = next(extension.rglob("WaybackArchive.java")).read_text(encoding="utf-8")
+video_writer = wayback.split("private static void saveInBackground(", 1)[1].split("public static boolean confirmedMiss", 1)[0]
+assert video_writer.index('response.header("Content-Range") != null') < video_writer.index("saveFile(")
+assert video_writer.index("isVideo(type)") < video_writer.index("saveFile(")
+cached_video = wayback.split("public static byte[] cachedVideoBody(", 1)[1].split("private static MediaType cachedType", 1)[0]
+assert cached_video.index("!isVideo(cachedType(stored, split))") < cached_video.index("Arrays.copyOfRange")
+assert "if (videoOnly && !isVideo(type)) return null;" in wayback.split("private static Response cachedFile(", 1)[1]
+media_fallback = next(extension.rglob("MediaFallbackInterceptor.java")).read_text(encoding="utf-8")
+for call in ("replayVideo(url, probe)", "replayVideo(video, original)", "fetchVideo(candidate, request)",
+             "cachedVideoBody(videoUrl)", "replayVideo(replayUrl,"):
+    assert "WaybackArchive." + call in media_fallback, f"Missing video-only Wayback call: {call}"
+print("Wayback playback, posters and background caching reject non-video responses")
