@@ -93,10 +93,8 @@ final class GoogleTranslator {
                 throw new IllegalStateException("Google Cloud answered with no translations");
             }
 
-            for (int each = 0; each < some.size() && each < translations.length(); each++) {
-                answered.put(some.get(each),
-                        translations.getJSONObject(each).optString("translatedText", null));
-            }
+            TranslationBatch.collect("Google Cloud", some, translations.length(),
+                    index -> translations.getJSONObject(index).opt("translatedText"), answered);
         }
         return answered;
     }

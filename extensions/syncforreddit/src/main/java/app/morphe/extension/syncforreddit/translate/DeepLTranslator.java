@@ -103,9 +103,8 @@ final class DeepLTranslator {
             List<String> some = runs.subList(at, Math.min(at + AT_ONCE, runs.size()));
             JSONArray said = translated(context, key, some, from, into, about);
 
-            for (int each = 0; each < some.size() && each < said.length(); each++) {
-                answered.put(some.get(each), said.getJSONObject(each).optString("text", null));
-            }
+            TranslationBatch.collect("DeepL", some, said.length(),
+                    index -> said.getJSONObject(index).opt("text"), answered);
         }
         return answered;
     }
