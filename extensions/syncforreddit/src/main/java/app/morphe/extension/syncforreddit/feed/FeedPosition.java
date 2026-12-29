@@ -1,6 +1,5 @@
 package app.morphe.extension.syncforreddit.feed;
 
-import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.os.Bundle;
 import android.view.View;
 
@@ -8,13 +7,18 @@ import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.laurencedawson.reddit_sync.ui.fragments.posts.VerticalPostsFragment;
+
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
 
+import app.mix.extension.syncforreddit.CurrentAccount;
 import app.morphe.extension.shared.Logger;
+import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 
 /**
  * Keeping a feed's place when the rows underneath it have been swept away.
@@ -66,6 +70,8 @@ public final class FeedPosition {
 
     private static final String WHEN = "sync_up_feed_when";
 
+    private static final String SCOPE = "sync_up_feed_scope";
+
     /** Where one feed was, in terms of the posts that were on the screen rather than a count. */
     private static final class Anchor {
         final int position;
@@ -83,9 +89,25 @@ public final class FeedPosition {
      * Keyed on the feed's own fragment, weakly: a feed that has gone takes its note with it, and
      * one that is rebuilt from scratch simply has nothing noted and is left to the app.
      */
-    private static final Map<Object, Anchor> noted = new WeakHashMap<>();
+    private static final Map<Object, FeedState> states = new WeakHashMap<>();
+
+    private static final class FeedState {
+        final String scope;
+        Anchor anchor;
+
+        FeedState(String scope) {
+            this.scope = scope;
+        }
+    }
 
     private FeedPosition() {}
+
+    private static String scopeOf(Object feed) {
+        String account = CurrentAccount.name();
+        String name = ((VerticalPostsFragment) feed).B3();
+        return (account == null ? "" : account.toLowerCase(Locale.ROOT)) + "\n"
+                + (name == null ? "" : name.toLowerCase(Locale.ROOT));
+    }
 
     /** Called where the app saves a feed's place into a field of its own. */
     public static void remember(Object feed) {
@@ -98,23 +120,31 @@ public final class FeedPosition {
      */
     public static void remember(Object feed, @Nullable Bundle into) {
         if (!enabled()) {
-            noted.remove(feed);
+            states.remove(feed);
             return;
         }
         try {
+            String scope = scopeOf(feed);
+            FeedState state = states.get(feed);
+            if (state != null && !state.scope.equals(scope)) return;
+            if (state == null) {
+                state = new FeedState(scope);
+                states.put(feed, state);
+            }
             // The app saves twice as a screen goes away, and the list has sometimes already been
             // emptied by the second of them. What was worked out the first time is used again
             // rather than nothing being written, since it is the second call that carries the
             // bundle the rebuilt screen reads back.
             Anchor anchor = whereItIs(feed);
             if (anchor == null) {
-                anchor = noted.get(feed);
+                anchor = state.anchor;
             }
             if (anchor == null) {
                 return;
             }
-            noted.put(feed, anchor);
+            state.anchor = anchor;
             for (Bundle bundle : bundlesOf(feed, into)) {
+                bundle.putString(SCOPE, scope);
                 bundle.putInt(ROW, anchor.position);
                 bundle.putInt(OFFSET, anchor.offset);
                 bundle.putLongArray(IDS, anchor.ids);
@@ -186,16 +216,22 @@ public final class FeedPosition {
      */
     public static void before(Object feed) {
         if (!enabled()) {
-            noted.remove(feed);
+            states.remove(feed);
             return;
         }
         try {
-            // A feed being built for the first time has nothing on the screen to read, which is
-            // also the case where a note taken before the screen went away is the one that
-            // matters, so nothing being found here is not a reason to stop.
-            Anchor anchor = whereItIs(feed);
-            if (anchor != null) {
-                noted.put(feed, anchor);
+            String scope = scopeOf(feed);
+            FeedState previous = states.get(feed);
+            boolean sameFeed = previous == null || previous.scope.equals(scope);
+            FeedState state = sameFeed && previous != null ? previous : new FeedState(scope);
+            states.put(feed, state);
+
+            // After a switch these children still belong to the previous account or feed.
+            if (sameFeed) {
+                Anchor anchor = whereItIs(feed);
+                if (anchor != null) {
+                    state.anchor = anchor;
+                }
             }
 
             // Putting it back is left until the method has finished and the new list is in
@@ -205,7 +241,7 @@ public final class FeedPosition {
             // skipped every time but the first.
             RecyclerView list = listOf(feed);
             if (list != null) {
-                list.post(() -> settle(feed));
+                list.post(() -> settle(feed, state, list));
             }
         } catch (Exception ex) {
             Logger.printInfo(() -> "feed: could not note where the feed was: " + ex);
@@ -213,23 +249,23 @@ public final class FeedPosition {
     }
 
     /** Run once the new list is in place, to put the feed back where it was. */
-    private static void settle(Object feed) {
+    private static void settle(Object feed, FeedState state, RecyclerView list) {
         if (!enabled()) {
-            noted.remove(feed);
+            states.remove(feed);
             return;
         }
         try {
-            Anchor written = fromBundles(feed);
-            Anchor held = noted.remove(feed);
+            if (states.get(feed) != state || !state.scope.equals(scopeOf(feed)) || listOf(feed) != list) {
+                return;
+            }
+            Anchor written = fromBundles(feed, state.scope);
+            Anchor held = state.anchor;
+            state.anchor = null;
             // What was on the screen a moment ago is preferred, since it is the most recent
             // reading of where the feed actually was. The bundle answers the other case, where
             // the screen has just been rebuilt and so had nothing on it to read.
             Anchor anchor = held != null ? held : written;
             if (anchor == null) {
-                return;
-            }
-            RecyclerView list = listOf(feed);
-            if (list == null) {
                 return;
             }
             RecyclerView.h adapter = list.e0();
@@ -310,7 +346,7 @@ public final class FeedPosition {
 
     /** @return What was written down, newest first, taken back out as it is read. */
     @Nullable
-    private static Anchor fromBundles(Object feed) {
+    private static Anchor fromBundles(Object feed, String scope) {
         Anchor newest = null;
         long latest = Long.MIN_VALUE;
         for (Bundle bundle : bundlesOf(feed, null)) {
@@ -319,7 +355,7 @@ public final class FeedPosition {
                 continue;
             }
             long when = bundle.getLong(WHEN, 0L);
-            if (when >= latest) {
+            if (scope.equals(bundle.getString(SCOPE)) && when >= latest) {
                 latest = when;
                 newest = new Anchor(bundle.getInt(ROW), bundle.getInt(OFFSET), ids);
             }
@@ -328,6 +364,7 @@ public final class FeedPosition {
             bundle.remove(OFFSET);
             bundle.remove(IDS);
             bundle.remove(WHEN);
+            bundle.remove(SCOPE);
         }
         return newest;
     }

@@ -238,3 +238,14 @@ assert (redgifs_refresh.index("synchronized (tokenMap)") <
         redgifs_refresh.index("String accessToken = getToken(chain, userAgent)") <
         redgifs_refresh.index("tokenMap.put(userAgent, token)"))
 print("RedGifs evicts a refused token before attempting its replacement")
+
+
+# A restored feed anchor must belong to the account and feed that produced it.
+feed_position = next(extension.rglob("FeedPosition.java")).read_text(encoding="utf-8")
+assert "CurrentAccount.name()" in feed_position and "((VerticalPostsFragment) feed).B3()" in feed_position
+assert "bundle.putString(SCOPE, scope)" in feed_position
+assert "scope.equals(bundle.getString(SCOPE))" in feed_position
+settle_feed = feed_position.split("private static void settle(", 1)[1].split("private static List<Bundle>", 1)[0]
+assert settle_feed.index("!state.scope.equals(scopeOf(feed))") < settle_feed.index("fromBundles(feed, state.scope)")
+assert settle_feed.index("listOf(feed) != list") < settle_feed.index("manager.D1(landed)")
+print("Feed position anchors are scoped to the current account, feed and view")
