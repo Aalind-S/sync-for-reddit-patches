@@ -214,3 +214,16 @@ for call in ("replayVideo(url, probe)", "replayVideo(video, original)", "fetchVi
              "cachedVideoBody(videoUrl)", "replayVideo(replayUrl,"):
     assert "WaybackArchive." + call in media_fallback, f"Missing video-only Wayback call: {call}"
 print("Wayback playback, posters and background caching reject non-video responses")
+
+
+# Thumbnail and gallery lookups share the album cache. Never publish a miss over
+# images already published by another request, and keep failures retryable.
+imgur_album = next(extension.rglob("ImgurAlbum.java")).read_text(encoding="utf-8")
+album_lookup = imgur_album.split("static List<JSONObject> imagesOf(", 1)[1].split("private static List<JSONObject> live(", 1)[0]
+empty_album = album_lookup.split("synchronized (cache) {", 1)[1]
+cached_result = empty_album.index("List<JSONObject> recovered = cache.get(albumId)")
+use_images = empty_album.index("return recovered;")
+failed_lookup = empty_album.index("throw failure;")
+write_miss = empty_album.index("cache.put(albumId, images);")
+assert cached_result < use_images < failed_lookup < write_miss
+print("Imgur album misses preserve concurrently recovered images")

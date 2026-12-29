@@ -193,14 +193,24 @@ final class ImgurAlbum {
             }
         }
 
-        // Only an answer is worth remembering. Recording a failure as an album with nothing in
-        // it would leave it unrecoverable for as long as the app runs.
-        if (images.isEmpty() && failure != null) {
-            throw failure;
+        if (!images.isEmpty()) {
+            cache.put(albumId, images);
+            return images;
         }
 
-        cache.put(albumId, images);
-        return images;
+        synchronized (cache) {
+            // A concurrent thumbnail or gallery lookup may already have found the images.
+            List<JSONObject> recovered = cache.get(albumId);
+            if (recovered != null && !recovered.isEmpty()) {
+                return recovered;
+            }
+            // Only a completed lookup may cache an empty album.
+            if (failure != null) {
+                throw failure;
+            }
+            cache.put(albumId, images);
+            return images;
+        }
     }
 
     /**
