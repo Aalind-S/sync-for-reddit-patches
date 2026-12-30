@@ -1,7 +1,7 @@
 name: Build Sync Unified
 on:
   push:
-    branches: [main, dev, integrate-1.10.0]
+    branches: [main, dev]
     tags: ['v[0-9]*']
   workflow_dispatch:
 
@@ -68,7 +68,7 @@ jobs:
 
   release:
     needs: build
-    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag' || github.ref == 'refs/heads/integrate-1.10.0' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/integrate-1.9.0')
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/integrate-1.9.0')
     runs-on: ubuntu-latest
     permissions:
       contents: write
