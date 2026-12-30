@@ -146,7 +146,7 @@ public final class GlassMedia {
                 if (frosted.remove(actions) == Boolean.TRUE) {
                     Frost.behind(actions, false);
                 }
-                actions.setClipToOutline(false);
+                unround(actions);
             }
         }
         for (String name : ACTION_BUTTONS) {
@@ -306,7 +306,7 @@ public final class GlassMedia {
             if (on) {
                 round(tile, GlassConfig.innerDp() * density);
             } else {
-                tile.setClipToOutline(false);
+                unround(tile);
             }
         }
         // The album's grid holds its tiles in rows of its own, which the walk for ids stops
@@ -323,7 +323,7 @@ public final class GlassMedia {
                     GlassMotion.pressable(tiles.getChildAt(at));
                 } else {
                     GlassLook.giveBack(tile);
-                    tile.setClipToOutline(false);
+                    unround(tile);
                     GlassMotion.unpressable(tiles.getChildAt(at));
                 }
             }
@@ -458,14 +458,33 @@ public final class GlassMedia {
 
     private static void round(View view, float radius) {
         if (view.getClipToOutline()) return;
-        view.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View of, Outline outline) {
-                outline.setRoundRect(0, 0, of.getWidth(), of.getHeight(),
-                        Math.min(radius, Math.min(of.getWidth(), of.getHeight()) / 2f));
-            }
-        });
+        ViewOutlineProvider previous = view.getOutlineProvider();
+        if (previous instanceof MediaOutline) previous = ((MediaOutline) previous).previous;
+        view.setOutlineProvider(new MediaOutline(previous, radius));
         view.setClipToOutline(true);
+    }
+
+    private static void unround(View view) {
+        ViewOutlineProvider provider = view.getOutlineProvider();
+        if (!(provider instanceof MediaOutline)) return;
+        if (view.getClipToOutline()) view.setClipToOutline(false);
+        view.setOutlineProvider(((MediaOutline) provider).previous);
+    }
+
+    private static final class MediaOutline extends ViewOutlineProvider {
+        private final ViewOutlineProvider previous;
+        private final float radius;
+
+        private MediaOutline(ViewOutlineProvider previous, float radius) {
+            this.previous = previous;
+            this.radius = radius;
+        }
+
+        @Override
+        public void getOutline(View view, Outline outline) {
+            outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(),
+                    Math.min(radius, Math.min(view.getWidth(), view.getHeight()) / 2f));
+        }
     }
 
     /** The fill each details pane was last given, since asking the pane needs Android 7. */

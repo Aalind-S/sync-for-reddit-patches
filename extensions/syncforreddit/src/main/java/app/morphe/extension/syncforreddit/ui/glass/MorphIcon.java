@@ -57,6 +57,7 @@ final class MorphIcon extends Drawable {
     }
 
     void setColor(int color) {
+        if (line.getColor() == color && fill.getColor() == color) return;
         line.setColor(color);
         fill.setColor(color);
         invalidateSelf();

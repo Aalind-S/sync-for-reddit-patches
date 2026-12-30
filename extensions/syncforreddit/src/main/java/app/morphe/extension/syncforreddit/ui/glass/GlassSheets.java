@@ -1,10 +1,13 @@
 package app.morphe.extension.syncforreddit.ui.glass;
 
+import android.graphics.Outline;
+import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 
 import androidx.annotation.Nullable;
 
@@ -57,9 +60,10 @@ public final class GlassSheets {
                     rowsOf(sheet, density, 6);
                     app.morphe.extension.syncforreddit.ui.sheet.ActionNames.oneLine(sheet);
                     fitWords(sheet, 8);
-                    // The sheet slides as it is dragged or scrolled open, which moves where the
-                    // screen cuts it off.
-                    sheet.invalidateOutline();
+                    ViewOutlineProvider provider = sheet.getOutlineProvider();
+                    if (provider instanceof SheetOutline) {
+                        ((SheetOutline) provider).refresh(sheet);
+                    }
                 } catch (Throwable ex) {
                     sheet.getViewTreeObserver().removeOnPreDrawListener(this);
                 }
@@ -540,34 +544,54 @@ public final class GlassSheets {
         // ran square into the bottom until it was scrolled to the end. The visible foot is
         // rounded and held clear of the bottom as the pane's own foot is.
         float radius = (GlassConfig.cornerDp + 8) * density;
-        int gap = side;
-        sheet.setOutlineProvider(new android.view.ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, android.graphics.Outline outline) {
-                if (docked) {
-                    // Rounded at the top alone: the rounding at the foot is drawn below it.
-                    outline.setRoundRect(0, 0, view.getWidth(),
-                            Math.round(view.getHeight() + radius), radius);
-                    return;
-                }
-                int foot = view.getHeight() - paddedFoot(view);
-                int[] where = new int[2];
-                view.getLocationOnScreen(where);
-                // What the window can see, which already leaves out the navigation bar and a
-                // keyboard. Working it out from the display's height less the navigation bar took
-                // the bar off twice on a phone whose display height already leaves it out, and
-                // cut off every sheet's last row as it settled.
-                android.graphics.Rect seen = new android.graphics.Rect();
-                view.getWindowVisibleDisplayFrame(seen);
-                int visible = seen.bottom - gap - where[1];
-                int across = paddedSide(view);
-                outline.setRoundRect(across, 0, view.getWidth() - across,
-                        Math.max(0, Math.min(foot, visible)), radius);
-            }
-        });
+        sheet.setOutlineProvider(new SheetOutline(docked, radius, side));
         sheet.setClipToOutline(true);
         Frost.behind(sheet, true);
         return sheet;
+    }
+
+    /** Tracks the outline actually drawn, including the window edge as a sheet moves. */
+    private static final class SheetOutline extends ViewOutlineProvider {
+        private final boolean docked;
+        private final float radius;
+        private final int gap;
+        private final int[] location = new int[2];
+        private final Rect visible = new Rect();
+        private final Rect bounds = new Rect();
+        private final Rect rendered = new Rect();
+
+        private SheetOutline(boolean docked, float radius, int gap) {
+            this.docked = docked;
+            this.radius = radius;
+            this.gap = gap;
+        }
+
+        void refresh(View sheet) {
+            measure(sheet);
+            if (!rendered.equals(bounds)) sheet.invalidateOutline();
+        }
+
+        @Override
+        public void getOutline(View sheet, Outline outline) {
+            measure(sheet);
+            rendered.set(bounds);
+            outline.setRoundRect(bounds.left, bounds.top, bounds.right, bounds.bottom, radius);
+        }
+
+        private void measure(View sheet) {
+            if (docked) {
+                // Rounded at the top alone: the rounding at the foot is drawn below it.
+                bounds.set(0, 0, sheet.getWidth(), Math.round(sheet.getHeight() + radius));
+                return;
+            }
+            int foot = sheet.getHeight() - paddedFoot(sheet);
+            sheet.getLocationOnScreen(location);
+            // The window's visible frame already accounts for the keyboard and navigation bar.
+            sheet.getWindowVisibleDisplayFrame(visible);
+            int clipped = visible.bottom - gap - location[1];
+            int across = paddedSide(sheet);
+            bounds.set(across, 0, sheet.getWidth() - across, Math.max(0, Math.min(foot, clipped)));
+        }
     }
 
     private static int paddedSide(View sheet) {
