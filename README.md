@@ -1,4 +1,4 @@
-# Sync Unified 1.10.0-rc.3
+# Sync Unified 1.10.0-rc.4
 
 Independent patch collection compatible with Morphe for Sync for Reddit Free v23.06.30-13:39 (com.laurencedawson.reddit_sync). See PATCHES.md for 157 catalog entries (152 enabled, 5 opt-in). The expanded default selection is based on an earlier multi-bundle configuration; on-device behavior remains unverified. Individual modules may still declare Pro or Dev. The combined feature set targets Free.
 
@@ -21,6 +21,16 @@ This app uses code from Morphe. To learn more, visit http://morphe.software
 This app uses code from Patcheddit. To learn more, visit https://reddit.com/r/patcheddit
 
 See [original authors and projects](CREDITS.md), [GPL version 3](LICENSE), [copyrights](COPYRIGHT) and [additional notices](NOTICE). Sync Unified is an independent project compatible with Morphe. It has no affiliation with Reddit, Sync developer Laurence Dawson or the upstream teams.
+
+## Version 1.10.0-rc.4
+
+- RedGifs refreshes its token only after an authentication refusal and bounds how long the token request can wait. The media recovery proxy can try the alternate stream when the initial stream fails and reuse that stream for seeks. Glide receives the original transport error when a replacement image fetch fails.
+- Download notifications delete only the file or document they reference. Comment filters clear stale reply-collapse decisions when rules change and ignore contradictory score bounds. Picture-in-picture controls stay with their own viewer and player.
+- Pending post and comment translations check the selected language and provider before showing a result.
+- AI picture labels can be tapped in albums. Switching pages cancels a pending badge tap.
+- Glass avoids repeated tint and clipping changes in idle media viewers and refreshes sheet outlines only when their visible bounds change.
+- Thanks to [Aalind-S](https://github.com/Aalind-S) for [PR #9](https://github.com/Siddanthh/sync-for-reddit-patches/pull/9), and to [Sync Up](https://github.com/RashKash103/sync-up/releases/tag/v1.22.0) for the album badge and redraw fixes.
+- Compatible with Sync for Reddit Free v23.06.30-13:39. Native RedGifs playback and battery impact still need device verification. [Full comparison](https://github.com/Siddanthh/sync-for-reddit-patches/compare/v1.10.0-rc.3...v1.10.0-rc.4)
 
 ## Version 1.10.0-rc.3
 
