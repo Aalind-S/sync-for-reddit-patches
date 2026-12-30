@@ -1,7 +1,7 @@
 name: Build Sync Unified
 on:
   push:
-    branches: [main, integrate-1.10.0]
+    branches: [main, dev, integrate-1.10.0]
     tags: ['v[0-9]*']
   workflow_dispatch:
 
