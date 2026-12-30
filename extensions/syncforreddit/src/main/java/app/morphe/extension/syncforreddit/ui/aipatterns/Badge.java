@@ -148,7 +148,7 @@ final class Badge {
             if (badge.pill.getVisibility() != View.VISIBLE) badge.dress();
             return badge;
         }
-        TextView pill = make(picture.getContext());
+        TextView pill = make(page);
         if (page instanceof RelativeLayout) {
             RelativeLayout.LayoutParams at = new RelativeLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -227,6 +227,7 @@ final class Badge {
 
     /** Gone at once, for a new picture. */
     void hide() {
+        if (pill instanceof AlbumBadgeView) ((AlbumBadgeView) pill).cancelGesture();
         stop();
         target = null;
         progress(-1);
@@ -242,6 +243,7 @@ final class Badge {
         latest = words;
         target = icon;
         pill.removeCallbacks(leave);
+        if (tapped == null && pill instanceof AlbumBadgeView) ((AlbumBadgeView) pill).cancelGesture();
         pill.setOnClickListener(tapped);
         pill.setClickable(tapped != null);
         pill.setContentDescription(words);
@@ -410,9 +412,9 @@ final class Badge {
     // ---------------------------------------------------------------------------------------
     // Making it and keeping it in place
 
-    private static TextView make(Context context) {
-        float density = context.getResources().getDisplayMetrics().density;
-        TextView pill = new TextView(context);
+    private static TextView make(ViewGroup page) {
+        float density = page.getResources().getDisplayMetrics().density;
+        TextView pill = AlbumBadgeView.forPage(page);
         pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         pill.setTextColor(Color.WHITE);
         pill.setSingleLine(true);
@@ -445,16 +447,14 @@ final class Badge {
         return view.getParent() instanceof ViewGroup ? (ViewGroup) view.getParent() : null;
     }
 
-    /**
-     * Keeps the pill in the top corner of the picture's page, just below the status bar. It
-     * does not follow the album's toolbar down: that put it a toolbar's height lower in albums
-     * than everywhere else, where the corner is what was wanted.
-     */
+    /** Keep the badge in the top corner, outside an overlapping album toolbar. */
     private static void follow(TextView pill) {
         float density = pill.getResources().getDisplayMetrics().density;
         int margin = Math.round(12 * density);
         int[] here = new int[2];
         ViewTreeObserver.OnPreDrawListener listener = () -> {
+            AlbumBadgeView album = pill instanceof AlbumBadgeView ? (AlbumBadgeView) pill : null;
+            if (album != null) album.checkGesture();
             View page = (View) pill.getParent();
             if (page == null || pill.getVisibility() != View.VISIBLE) return true;
             page.getLocationInWindow(here);
@@ -462,13 +462,16 @@ final class Badge {
             int status = insets == null ? 0 : insets.getSystemWindowInsetTop();
             float top = Math.max(0, status - here[1]) + margin;
             if (pill.getTranslationX() == 0) pill.setTranslationX(margin);
+            if (album != null) top = album.clearToolbar(top, margin);
             if (Math.abs(pill.getTranslationY() - top) > 0.5f) pill.setTranslationY(top);
             return true;
         };
-        pill.getViewTreeObserver().addOnPreDrawListener(listener);
+        if (pill.isAttachedToWindow()) pill.getViewTreeObserver().addOnPreDrawListener(listener);
         pill.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
-            public void onViewAttachedToWindow(View v) {}
+            public void onViewAttachedToWindow(View v) {
+                v.getViewTreeObserver().addOnPreDrawListener(listener);
+            }
 
             @Override
             public void onViewDetachedFromWindow(View v) {
