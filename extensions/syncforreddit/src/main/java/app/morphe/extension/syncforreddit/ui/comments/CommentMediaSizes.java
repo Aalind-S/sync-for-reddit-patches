@@ -2,6 +2,8 @@ package app.morphe.extension.syncforreddit.ui.comments;
 
 import androidx.annotation.NonNull;
 
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
@@ -9,6 +11,7 @@ import java.util.Iterator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import app.mix.extension.syncforreddit.web.InboxRequests;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.requests.PatchedditInterceptor;
 
@@ -49,6 +52,11 @@ public class CommentMediaSizes extends PatchedditInterceptor {
     private static final long ASKING_TIME = 2500;
     private static final long MAX_LISTING_BYTES = 4 * 1024 * 1024;
 
+    /** An Inbox reply can contain an image ID without the URL that the thread provides. */
+    private static final Pattern INBOX_IMAGE = Pattern.compile("!\\[[^\\]\\r\\n]*]\\([a-z0-9]{10,16}\\)");
+    private static final Pattern INBOX_CONTEXT = Pattern.compile(
+            "(?:/r/[A-Za-z0-9_]+)?/comments/([a-z0-9]+)/[^/?#\\r\\n]+/([a-z0-9]+)/?(?:[?#][^\\r\\n]*)?");
+
     @Override
     public boolean isPatchIncluded() {
         // Overridden by patch.
@@ -60,7 +68,9 @@ public class CommentMediaSizes extends PatchedditInterceptor {
     protected Response doIntercept(@NonNull Chain chain) throws IOException {
         Request request = chain.request();
         Response response = chain.proceed(request);
-        if (!isPatchIncluded() || !worthReading(request.url())) {
+        if (!isPatchIncluded()) return response;
+        boolean inbox = InboxRequests.isListing(request);
+        if (inbox ? !InlineCommentMediaPatch.inlineEverything() : !worthReading(request.url())) {
             return response;
         }
 
@@ -75,6 +85,7 @@ public class CommentMediaSizes extends PatchedditInterceptor {
                 if (peek.contentLength() > MAX_LISTING_BYTES) return response;
                 text = peek.string();
             }
+            if (inbox) return linkInboxImages(response, text);
             if (text.contains(THE_SIZES)) {
                 if (read(text) > 0) {
                     // The ones Reddit gave no size for are being measured. Waited for here,
@@ -89,6 +100,44 @@ public class CommentMediaSizes extends PatchedditInterceptor {
             Logger.printInfo(() -> "inline comments: could not read the sizes Reddit sent: " + ex);
             return response;
         }
+    }
+
+    /**
+     * Adapted from IMXEren/mix-patches 321a541a26d5006834ace376a37624af12e846bd.
+     * Link to the source comment without fetching thread metadata while loading the Inbox.
+     */
+    private static Response linkInboxImages(Response response, String text) throws JSONException {
+        JSONObject listing = new JSONObject(text);
+        JSONObject data = listing.optJSONObject("data");
+        JSONArray children = data == null ? null : data.optJSONArray("children");
+        if (children == null) return response;
+
+        boolean changed = false;
+        for (int i = 0; i < children.length(); i++) {
+            JSONObject item = children.optJSONObject(i);
+            if (item == null) continue;
+            JSONObject reply = item.optJSONObject("data");
+            if (reply == null) continue;
+            String kind = item.optString("kind");
+            if (!"t1".equals(kind) && !("t4".equals(kind) && reply.optBoolean("was_comment"))) {
+                continue;
+            }
+            Matcher image = INBOX_IMAGE.matcher(reply.optString("body"));
+            if (!image.find()) continue;
+            Matcher context = INBOX_CONTEXT.matcher(reply.optString("context"));
+            if (!context.matches()) continue;
+
+            String link = "[Image](https://www.reddit.com/comments/"
+                    + context.group(1) + "/_/" + context.group(2) + "/)";
+            reply.put("body", image.replaceAll(link));
+            changed = true;
+        }
+        if (!changed) return response;
+
+        ResponseBody replacement = ResponseBody.create(listing.toString(), response.body().contentType());
+        response.close();
+        return response.newBuilder().removeHeader("Content-Length").removeHeader("Content-Encoding")
+                .body(replacement).build();
     }
 
     /** @return Whether this is something comments come back in. */

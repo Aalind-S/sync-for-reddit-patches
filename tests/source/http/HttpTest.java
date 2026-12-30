@@ -1,6 +1,7 @@
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.util.*;
+import java.util.regex.*;
 import okhttp3.*;
 import okhttp3.Interceptor.Chain;
 import org.json.*;
@@ -33,6 +34,73 @@ class HttpTest {
     }
 
     // The final application interceptor answers every request locally before network dispatch.
+    static class InboxRequests {
+        static boolean isListing(Request request) {
+            return "oauth.reddit.com".equals(request.url().host())
+                    && "GET".equals(request.method())
+                    && "/message/inbox".equals(request.url().encodedPath());
+        }
+    }
+
+    static class InlineCommentMediaPatch {
+        static boolean on;
+        static boolean inlineEverything() { return on; }
+        static void awaitMeasures(long timeout) {}
+    }
+
+    static class InboxMedia implements Interceptor {
+        public Response intercept(Chain chain) throws IOException { return doIntercept(chain); }
+        boolean isPatchIncluded() { return true; }
+        static boolean worthReading(HttpUrl url) { return false; }
+        static int read(String body) { return 0; }
+// include CommentMediaSizes|private static final String THE_SIZES|    @Override
+// include CommentMediaSizes|    protected Response doIntercept|    /** @return Whether this is something comments
+    }
+
+    static JSONObject inboxItem(String kind, boolean reply, String context, String body) {
+        return new JSONObject().put("kind", kind).put("data",
+                new JSONObject().put("was_comment", reply).put("context", context).put("body", body));
+    }
+
+    static void inboxImages(boolean enabled) throws IOException {
+        InlineCommentMediaPatch.on = enabled;
+        String marker = "Before ![img](abc123def4567) after";
+        String context = "/r/pics/comments/post123/some_title/reply45/?context=3";
+        JSONArray children = new JSONArray()
+                .put(inboxItem("t1", false, context, marker))
+                .put(inboxItem("t4", true, context, marker))
+                .put(inboxItem("t4", false, context, marker))
+                .put(inboxItem("t1", false, "https://example.com/comments/post123/_/reply45/", marker))
+                .put(inboxItem("t1", false, "/comments/post123/_/reply45/", "![ordinary](https://i.redd.it/a.png)"));
+        String body = new JSONObject().put("data",
+                new JSONObject().put("children", children).put("after", "next")).toString();
+        int[] calls = {0};
+        OkHttpClient client = new OkHttpClient.Builder().addInterceptor(new InboxMedia())
+                .addInterceptor(chain -> {
+                    assert ++calls[0] == 1 : "rewriting the listing needs no other request";
+                    return reply(chain.request(), 200, body, "application/json").newBuilder()
+                            .header("Content-Length", String.valueOf(body.length())).build();
+                }).build();
+        Request request = new Request.Builder().url("https://oauth.reddit.com/message/inbox").build();
+        try (Response response = client.newCall(request).execute()) {
+            JSONObject data = new JSONObject(response.body().string()).getJSONObject("data");
+            JSONArray items = data.getJSONArray("children");
+            String expected = enabled
+                    ? "Before [Image](https://www.reddit.com/comments/post123/_/reply45/) after"
+                    : marker;
+            for (int i = 0; i < 2; i++) {
+                assert expected.equals(items.getJSONObject(i).getJSONObject("data").getString("body"))
+                        : "an Inbox reply should get a link only when inline media is enabled";
+            }
+            for (int i = 2; i < children.length(); i++) {
+                assert items.getJSONObject(i).similar(children.getJSONObject(i));
+            }
+            assert "next".equals(data.getString("after"));
+            assert (response.header("Content-Length") == null) == enabled;
+        }
+        assert calls[0] == 1;
+    }
+
     static void auth(int... codes) throws IOException {
         RedgifsTokenManager.calls = 0;
         int[] n = {0};
@@ -195,6 +263,8 @@ class HttpTest {
         auth(410);
         auth(429);
         auth(302);
+        inboxImages(false);
+        inboxImages(true);
         System.out.println("Synthetic HTTP checks passed");
     }
 }
