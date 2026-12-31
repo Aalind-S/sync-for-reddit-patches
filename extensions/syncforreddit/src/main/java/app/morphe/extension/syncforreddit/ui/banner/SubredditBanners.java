@@ -58,14 +58,31 @@ public final class SubredditBanners {
                 }
             });
 
-    /** Pictures already fetched, so paging back to a feed does not fetch one again. */
+    // A retention budget, never a decode limit. Keep even an oversized newest
+    // picture so the redraw after fetch can consume it without a refetch loop.
+    private static final long DRAWN_BYTES = 8L << 20;
     private static final Map<String, Bitmap> drawn = Collections.synchronizedMap(
-            new LinkedHashMap<String, Bitmap>(8, 0.75f, true) {
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<String, Bitmap> eldest) {
-                    return size() > 8;
-                }
-            });
+            new LinkedHashMap<>(8, 0.75f, true));
+
+    private static void remember(String name, Bitmap picture) {
+        synchronized (drawn) {
+            drawn.put(name, picture);
+            long bytes = 0;
+            for (Bitmap held : drawn.values()) bytes += held.getAllocationByteCount();
+            // Only drop cache references. A visible banner may still use the bitmap.
+            java.util.Iterator<Bitmap> oldest = drawn.values().iterator();
+            while (drawn.size() > 1 && (bytes > DRAWN_BYTES || drawn.size() > 8)) {
+                bytes -= oldest.next().getAllocationByteCount();
+                oldest.remove();
+            }
+        }
+    }
+
+    private static final class PictureBytes extends ByteArrayOutputStream {
+        Bitmap decode() {
+            return BitmapFactory.decodeByteArray(buf, 0, count);
+        }
+    }
 
     /** Borrowed off Sync's own traffic, since Reddit answers nothing without it. */
     private static volatile String authorization;
@@ -265,7 +282,7 @@ public final class SubredditBanners {
             try {
                 Bitmap picture = fetch(link);
                 if (picture != null) {
-                    drawn.put(named, picture);
+                    remember(named, picture);
                     Logger.printDebug(() -> "banner: drew r/" + named + ", "
                             + picture.getWidth() + "x" + picture.getHeight());
                     if (whenKnown != null) {
@@ -338,14 +355,13 @@ public final class SubredditBanners {
                 return null;
             }
             try (InputStream reading = asking.getInputStream()) {
-                ByteArrayOutputStream held = new ByteArrayOutputStream();
+                PictureBytes held = new PictureBytes();
                 byte[] block = new byte[8192];
                 int read;
                 while ((read = reading.read(block)) > 0) {
                     held.write(block, 0, read);
                 }
-                byte[] bytes = held.toByteArray();
-                return BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                return held.decode();
             }
         } finally {
             asking.disconnect();
