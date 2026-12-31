@@ -603,9 +603,7 @@ public final class ChatThreadActivity extends Activity {
         stickerButton.setContentDescription("Send a sticker");
         stickerButton.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         stickerButton.setPadding(Chat.dp(this, 10), Chat.dp(this, 10), Chat.dp(this, 10), Chat.dp(this, 10));
-        ChatImages.load(ChatRepository.mediaUrl(STICKER_ICON), Chat.dp(this, 24), drawable -> {
-            if (drawable != null) stickerButton.setImageDrawable(drawable);
-        });
+        ChatImages.load(stickerButton, ChatRepository.mediaUrl(STICKER_ICON), Chat.dp(this, 24));
         stickerButton.setOnClickListener(view -> stickerPicker());
         row.addView(stickerButton, new LinearLayout.LayoutParams(Chat.dp(this, 48), Chat.dp(this, 48)));
         return row;
@@ -712,9 +710,7 @@ public final class ChatThreadActivity extends Activity {
         tile.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         tile.setBackground(Chat.rounded(this, Chat.raised(this), 6));
         tile.setClipToOutline(true);
-        ChatImages.load(gif.preview, Chat.dp(this, 120), drawable -> {
-            if (drawable != null) tile.setImageDrawable(drawable);
-        });
+        ChatImages.load(tile, gif.preview, Chat.dp(this, 120));
         tile.setOnClickListener(view -> {
             sheet.dismiss();
             showStatus("Sending GIF…");
@@ -750,9 +746,7 @@ public final class ChatThreadActivity extends Activity {
                 android.widget.ImageView tile = new android.widget.ImageView(this);
                 tile.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
                 tile.setContentDescription(sticker.key);
-                ChatImages.load(ChatRepository.mediaUrl(sticker.url), Chat.dp(this, 72), drawable -> {
-                    if (drawable != null) tile.setImageDrawable(drawable);
-                });
+                ChatImages.load(tile, ChatRepository.mediaUrl(sticker.url), Chat.dp(this, 72));
                 tile.setOnClickListener(view -> {
                     sheet.dismiss();
                     ChatRepository.showLoading();

@@ -15,6 +15,7 @@ import android.util.LruCache;
 import app.mix.extension.syncforreddit.CurrentAccount;
 import app.morphe.extension.shared.Utils;
 
+import java.io.DataInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -143,14 +144,30 @@ public final class ChatAvatars {
         return scaled;
     }
 
+    // Avoid a second network-sized buffer for known lengths within the encoded
+    // cache budget. Larger and chunked bodies retain OkHttp's existing behavior.
+    private static byte[] readBody(ResponseBody body) throws IOException {
+        long length = body.contentLength();
+        if (length < 0 || length > ChatImages.CACHE_KB * 1024L) return body.bytes();
+        byte[] bytes = new byte[(int) length];
+        DataInputStream input = new DataInputStream(body.byteStream());
+        input.readFully(bytes);
+        if (input.read() != -1) throw new IOException("Chat image exceeds Content-Length");
+        return bytes;
+    }
+
     /** Reddit chat media or a Reddit-hosted image, with the chat token only for chat media. */
     static byte[] bytes(String url) {
+        return bytes(url, null);
+    }
+
+    static byte[] bytes(String url, String account) {
         okhttp3.HttpUrl target = okhttp3.HttpUrl.parse(url);
         if (target == null || !"https".equals(target.scheme())) return null;
         Request.Builder builder = new Request.Builder().url(target);
         if ("matrix.redditspace.com".equals(target.host())
                 && target.encodedPath().startsWith("/_matrix/media/v3/")) {
-            String token = ChatRepository.mediaToken();
+            String token = account == null ? ChatRepository.mediaToken() : ChatRepository.mediaToken(account);
             if (token == null) return null;
             builder.header("Authorization", "Bearer " + token);
         } else if (!redditHost(target.host()) && !ChatGifs.host(target.host())) return null;
@@ -158,7 +175,7 @@ public final class ChatAvatars {
         try (Response response = media().newCall(request).execute()) {
             if (!response.isSuccessful()) return null;
             ResponseBody body = response.body();
-            return body == null ? null : body.bytes();
+            return body == null ? null : readBody(body);
         } catch (IOException | RuntimeException ignored) {
             return null;
         }

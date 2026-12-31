@@ -32,9 +32,7 @@ final class ChatReactionView {
         ImageView image = new ImageView(context);
         image.setLayoutParams(new android.widget.LinearLayout.LayoutParams(size, size));
         image.setContentDescription(ChatReactions.name(key));
-        ChatImages.load(url, size, drawable -> {
-            if (drawable != null) image.setImageDrawable(drawable);
-        });
+        ChatImages.load(image, url, size);
         return image;
     }
 }

@@ -339,6 +339,12 @@ public final class ChatRepository {
                 ? current.accessToken : null;
     }
 
+    static String mediaToken(String account) {
+        Session current = session;
+        return current != null && current.account.equalsIgnoreCase(account)
+                && current.account.equalsIgnoreCase(CurrentAccount.name()) ? current.accessToken : null;
+    }
+
     public static void rooms(String account, Callback<List<Room>> callback) {
         run(account, ChatRepository::loadRooms, callback);
     }
