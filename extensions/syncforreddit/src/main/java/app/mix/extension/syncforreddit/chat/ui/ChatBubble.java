@@ -399,9 +399,7 @@ final class ChatBubble {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, height);
         params.topMargin = Chat.dp(context, 4);
         image.setLayoutParams(params);
-        ChatImages.load(ChatRepository.mediaUrl(media.url), max, drawable -> {
-            if (drawable != null) image.setImageDrawable(drawable);
-        });
+        ChatImages.load(image, ChatRepository.mediaUrl(media.url), max);
         if (!media.sticker) image.setOnClickListener(view -> ChatRepository.viewableUrl(media.url, (url, error) -> {
             if (url == null) {
                 android.widget.Toast.makeText(context, error, android.widget.Toast.LENGTH_SHORT).show();
