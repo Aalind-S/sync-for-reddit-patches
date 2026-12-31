@@ -135,9 +135,6 @@ public final class Originals {
         }
     }
 
-    /** Which posts are having their translation written back, so it is done once at a time. */
-    private static final java.util.Set<String> beingPutBack = new java.util.HashSet<>();
-
     /** @return Whether anything at all has been translated, asked before every row is read. */
     static boolean anyKept() {
         return !held().isEmpty();
@@ -291,9 +288,9 @@ public final class Originals {
      * @return What the line under the author should say, or null where this is not being read
      *         in translation.
      *
-     * <p>The text is checked rather than trusted. A thread read again is written back from
-     * Reddit as its author wrote it, which undoes a translation without anything here being
-     * told; saying it is translated when it plainly is not is worse than saying nothing.
+     * <p>Check the text in the view before labeling it. An older view can still show the original
+     * after another view has the translation or a newer edit. Only the storage hook may put the
+     * translation back when it sees the matching original text.
      */
     @Nullable
     public static String noteFor(xa.d content) {
@@ -321,10 +318,6 @@ public final class Originals {
             }
 
             if (about.isWhatWasWritten(saysNow)) {
-                // The app has written what its author wrote back over the translation, which
-                // is what reading a thread again does. Nobody asked for that, so it is put
-                // back — and until it is, this says nothing rather than something untrue.
-                putItBackAgain(id, isAComment);
                 return null;
             }
 
@@ -336,38 +329,6 @@ public final class Originals {
             // Never at the cost of the thread drawing.
             return null;
         }
-    }
-
-    /**
-     * Writes the translation back over what the app has just replaced it with.
-     *
-     * <p>Once per post at a time: this is asked as a thread draws, and a thread draws a row
-     * more than once.
-     */
-    private static void putItBackAgain(String id, boolean isAComment) {
-        synchronized (beingPutBack) {
-            if (!beingPutBack.add(id)) {
-                return;
-            }
-        }
-        new Thread(() -> {
-            try {
-                Written was = written(id);
-                if (was != null && (was.translatedTitle != null || was.translatedBody != null)) {
-                    Logger.printInfo(() -> "Putting the translation back over " + id);
-                    Stored.write(Utils.getContext(), id, isAComment, was.translatedTitle,
-                            was.translatedBody);
-                } else {
-                    forget(id);
-                }
-            } catch (Exception ex) {
-                Logger.printInfo(() -> "Could not put the translation back: " + ex);
-            } finally {
-                synchronized (beingPutBack) {
-                    beingPutBack.remove(id);
-                }
-            }
-        }, "sync-up-retranslate").start();
     }
 
     /**
