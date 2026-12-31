@@ -13,6 +13,8 @@ class SubredditResponseTest {
         String string() { throw new AssertionError("response consumed while the page was pending"); }
     }
     interface Chain {
+        default Chain call() { return this; }
+        default boolean isCanceled() { return false; }
         Request request();
         Response proceed(Request request);
     }
@@ -34,6 +36,11 @@ class SubredditResponseTest {
     static class Weekly {
 // include ../../../mix/extension/syncforreddit/subreddit/WeeklyStatsInterceptor.java|public Response intercept|
     }
+    static class Hot {
+// include ../../../mix/extension/syncforreddit/subreddit/HighlightsInterceptor.java|public Response intercept|String body =
+        throw new AssertionError("consumed pending listing");
+        }
+    }
     static Chain chain(String path, String after) {
         return new Chain() {
             public Request request() { return new Request(path, after); }
@@ -44,6 +51,15 @@ class SubredditResponseTest {
     public static void main(String[] args) throws Exception {
         assert new Weekly().intercept(chain("about.json", null)) == original;
         assert SubredditPage.started == 1;
-        System.out.println("Pending weekly stats preserve original response");
+        assert new Hot().intercept(chain("about.json", null)) == original;
+        assert new Hot().intercept(chain("hot.json", null)) == original;
+        assert SubredditPage.started == 3;
+        assert new Hot().intercept(chain("hot.json", "next")) == original;
+        assert new Hot().intercept(chain("new.json", null)) == original;
+        SyncUpSettings.enabled = false;
+        assert new Hot().intercept(chain("hot.json", null)) == original;
+        assert new Hot().intercept(chain("about.json", null)) == original;
+        assert SubredditPage.started == 3;
+        System.out.println("Pending stats and highlights preserve original responses");
     }
 }
