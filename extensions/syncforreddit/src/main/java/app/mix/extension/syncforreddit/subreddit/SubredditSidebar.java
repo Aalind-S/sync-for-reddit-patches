@@ -11,10 +11,13 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.View;
 
+import java.lang.ref.WeakReference;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
+import app.mix.extension.syncforreddit.CurrentAccount;
 
 /**
  * Adds the sidebar widgets to an open About sheet. They are only looked up once the sheet is shown,
@@ -27,16 +30,23 @@ public final class SubredditSidebar {
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService LOADER = Executors.newSingleThreadExecutor();
-    private static final Map<View, String> SHOWN = new WeakHashMap<>();
+    private static final Map<View, Object> SHOWN = new WeakHashMap<>();
 
     private SubredditSidebar() {
     }
 
     /** Called on the main thread after the sheet shows a subreddit's description. */
     public static void shown(View content, String html, String subreddit, String id) {
-        SHOWN.put(content, subreddit);
-        if (html == null || !html.contains(MARKER)) return;
+        // A refresh can bind a new description for the same subreddit and view.
+        SHOWN.remove(content);
+        if (html == null || !html.contains(MARKER) || subreddit == null || subreddit.isEmpty()) return;
+        String account = CurrentAccount.name();
+        if (account == null) return;
+        Object binding = new Object();
+        SHOWN.put(content, binding);
+        WeakReference<View> target = new WeakReference<>(content);
         LOADER.execute(() -> {
+            if (target.get() == null || !account.equalsIgnoreCase(CurrentAccount.name())) return;
             String sidebar;
             try {
                 sidebar = SubredditInfoInterceptor.sidebar(subreddit);
@@ -46,7 +56,10 @@ public final class SubredditSidebar {
             }
             if (sidebar.isEmpty()) return;
             MAIN.post(() -> {
-                if (subreddit.equals(SHOWN.get(content))) render(content, html, id, sidebar);
+                View view = target.get();
+                if (view == null || SHOWN.get(view) != binding) return;
+                SHOWN.remove(view);
+                if (account.equalsIgnoreCase(CurrentAccount.name())) render(view, html, id, sidebar);
             });
         });
     }
