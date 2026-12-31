@@ -38,8 +38,8 @@ final class AppBars {
     private static final Map<android.view.Window, Integer> footers =
             new app.morphe.extension.syncforreddit.ui.ScreenMap<>();
 
-    /** The second pane's own outline, given back where the style is off. */
-    private static final Map<View, android.view.ViewOutlineProvider> panes =
+    /** The second pane's own outline and clipping, restored only while Expressive owns them. */
+    private static final Map<View, PaneOutline> panes =
             new app.morphe.extension.syncforreddit.ui.ScreenMap<>();
 
     static boolean nothingWorn() {
@@ -57,24 +57,39 @@ final class AppBars {
             if (group.getChildCount() == 0) continue;
             View inside = group.getChildAt(0);
             if (!wanted) {
-                if (panes.containsKey(inside)) {
-                    inside.setOutlineProvider(panes.remove(inside));
-                    inside.setClipToOutline(false);
+                PaneOutline outline = panes.remove(inside);
+                if (outline != null && inside.getOutlineProvider() == outline) {
+                    inside.setOutlineProvider(outline.previous);
+                    if (!outline.wasClipped && inside.getClipToOutline()) {
+                        inside.setClipToOutline(false);
+                    }
                 }
                 continue;
             }
             if (panes.containsKey(inside)) continue;
-            panes.put(inside, inside.getOutlineProvider());
-            float radius = 24 * density;
-            inside.setOutlineProvider(new android.view.ViewOutlineProvider() {
-                @Override
-                public void getOutline(View of, android.graphics.Outline outline) {
-                    // Wider than the pane by a corner, so only the two facing the feed round.
-                    outline.setRoundRect(0, 0, of.getWidth() + Math.round(radius),
-                            of.getHeight(), radius);
-                }
-            });
-            inside.setClipToOutline(true);
+            PaneOutline outline = new PaneOutline(inside, 24 * density);
+            panes.put(inside, outline);
+            inside.setOutlineProvider(outline);
+            if (!outline.wasClipped) inside.setClipToOutline(true);
+        }
+    }
+
+    private static final class PaneOutline extends android.view.ViewOutlineProvider {
+        private final android.view.ViewOutlineProvider previous;
+        private final boolean wasClipped;
+        private final float radius;
+
+        private PaneOutline(View pane, float radius) {
+            previous = pane.getOutlineProvider();
+            wasClipped = pane.getClipToOutline();
+            this.radius = radius;
+        }
+
+        @Override
+        public void getOutline(View view, android.graphics.Outline outline) {
+            // Wider than the pane by a corner, so only the two facing the feed round.
+            outline.setRoundRect(0, 0, view.getWidth() + Math.round(radius),
+                    view.getHeight(), radius);
         }
     }
 
