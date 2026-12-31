@@ -1,4 +1,4 @@
-# Sync Unified 1.10.0-rc.4
+# Sync Unified 1.10.0-rc.5
 
 Independent patch collection compatible with Morphe for Sync for Reddit Free v23.06.30-13:39 (com.laurencedawson.reddit_sync). See PATCHES.md for 157 catalog entries (152 enabled, 5 opt-in). The expanded default selection is based on an earlier multi-bundle configuration; on-device behavior remains unverified. Individual modules may still declare Pro or Dev. The combined feature set targets Free.
 
@@ -21,6 +21,15 @@ This app uses code from Morphe. To learn more, visit http://morphe.software
 This app uses code from Patcheddit. To learn more, visit https://reddit.com/r/patcheddit
 
 See [original authors and projects](CREDITS.md), [GPL version 3](LICENSE), [copyrights](COPYRIGHT) and [additional notices](NOTICE). Sync Unified is an independent project compatible with Morphe. It has no affiliation with Reddit, Sync developer Laurence Dawson or the upstream teams.
+
+## Version 1.10.0-rc.5
+
+- Loads subreddit sidebar widgets when About opens. Weekly counts and Hot highlights can load alongside the feed. Late results are checked against the active account and view before updating the screen. [PR #13](https://github.com/Siddanthh/sync-for-reddit-patches/pull/13) · [PR #14](https://github.com/Siddanthh/sync-for-reddit-patches/pull/14)
+- Reduces memory used by subreddit banners and archive responses, drops obsolete feed restore work, and shares duplicate toolbar avatar requests. [PR #10](https://github.com/Siddanthh/sync-for-reddit-patches/pull/10) · [PR #11](https://github.com/Siddanthh/sync-for-reddit-patches/pull/11)
+- Shares chat image downloads within each account and discards queued results for obsolete image views. GIFs and other animations retain independent playback. [PR #12](https://github.com/Siddanthh/sync-for-reddit-patches/pull/12)
+- With inline media enabled, unresolved Inbox image markers link to their source comments.
+- Runs the source and synthetic HTTP regressions before packaging the bundle.
+- Thanks to [Aalind-S](https://github.com/Aalind-S) for PRs #10–#14. Compatible with Sync for Reddit Free v23.06.30-13:39. Phone verification is pending. [Full comparison](https://github.com/Siddanthh/sync-for-reddit-patches/compare/v1.10.0-rc.4...v1.10.0-rc.5)
 
 ## Version 1.10.0-rc.4
 
