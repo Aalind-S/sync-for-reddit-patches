@@ -55,6 +55,10 @@ jobs:
           java -cp "$test_classes" app.morphe.extension.syncforreddit.mirrored.MirroredCountsTest
       - name: Test feedback redaction on the JVM
         run: bash tests/jvm/feedback/run.sh
+      - name: Run source regressions
+        run: python3 tests/source/run.py
+      - name: Run synthetic HTTP regressions
+        run: python3 tests/source/http/run.py
       - name: Build Android patch bundle
         env:
           GITHUB_TOKEN: ${{ github.token }}
