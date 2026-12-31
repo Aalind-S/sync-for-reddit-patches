@@ -32,6 +32,15 @@ internal object AboutLoadFingerprint : Fingerprint(
     custom = { _, classDef -> classDef.sourceFile == "AboutFragment.java" },
 )
 
+internal const val ABOUT_FRAGMENT = "Lcom/laurencedawson/reddit_sync/ui/fragments/sidebar/AboutFragment;"
+
+// Reads a subreddit's or a user's about response.
+internal object SubredditInfoParseFingerprint : Fingerprint(
+    name = "parseNetworkResponse",
+    strings = listOf("public_description", "accounts_active"),
+    custom = { _, classDef -> classDef.sourceFile == "OAuthSubredditInfoRequest.java" },
+)
+
 // Creates Sync's subreddit colour map.
 internal object SubredditColorsFingerprint : Fingerprint(
     name = "<init>",
