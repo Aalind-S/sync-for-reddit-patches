@@ -6,52 +6,98 @@
  */
 package app.mix.extension.syncforreddit.subreddit;
 
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.TextView;
+
+import app.mix.extension.syncforreddit.CurrentAccount;
+
+import java.lang.ref.WeakReference;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.WeakHashMap;
+
 /**
- * Carries a subreddit's weekly visitors and contributions in the about response's
- * {@code accounts_active} number, the only count Sync keeps besides members, which Reddit no longer
- * fills. Each count keeps three significant digits, as much as the header's abbreviated form shows,
- * so the pair survives Sync's response cache without any state of its own.
+ * A subreddit's weekly visitors and contributions, drawn beside its member count. They may arrive after
+ * the header is on screen, which is then drawn again. Used on the main thread only.
  */
 @SuppressWarnings("unused")
 public final class WeeklyStats {
-    private static final int MARKER = 1 << 30;
-    private static final int BITS = 14;
-    private static final int MASK = (1 << BITS) - 1;
-    private static final int EXPONENT_BITS = 4;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final Map<TextView, Header> HEADERS = new WeakHashMap<>();
+
+    private static final class Header {
+        final String subreddit;
+        final String account = CurrentAccount.name();
+        int visitors, contributions;
+        int members;
+        boolean waiting;
+        WeakReference<CharSequence> displayed;
+
+        Header(String subreddit) {
+            this.subreddit = subreddit;
+        }
+    }
 
     private WeeklyStats() {
     }
 
-    static int pack(int visitors, int contributions) {
-        return MARKER | compact(visitors) << BITS | compact(contributions);
+    /** Names the subreddit whose counts the header is about to draw. */
+    public static void bind(TextView view, String subreddit) {
+        HEADERS.remove(view);
+        if (subreddit == null || subreddit.isEmpty()) return;
+        HEADERS.put(view, new Header(subreddit));
+        // Cached About responses need not have reached the HTTP interceptor.
+        SubredditPage.prepare(subreddit);
     }
 
-    public static boolean present(int packed) {
-        // Only the marker and two 14-bit payloads are valid. Reject negative
-        // missing-value sentinels such as -1, which also have the marker bit set.
-        return (packed >>> (2 * BITS)) == (MARKER >>> (2 * BITS));
+    /** Whether the weekly counts can be drawn now. If not, the header is drawn again once they load. */
+    public static boolean ready(TextView view, int members) {
+        Header header = HEADERS.get(view);
+        if (header == null || header.account == null
+                || !header.account.equalsIgnoreCase(CurrentAccount.name())) return false;
+        header.members = members;
+        SubredditPage page = SubredditPage.ready(header.subreddit);
+        header.waiting = page == null;
+        if (page == null || page.visitors < 0 || page.contributions < 0) return false;
+        // Use the same snapshot for both counts, even at the cache expiry boundary.
+        header.visitors = page.visitors;
+        header.contributions = page.contributions;
+        return true;
     }
 
-    public static int visitors(int packed) {
-        return expand(packed >> BITS & MASK);
+    public static int visitors(TextView view) {
+        return HEADERS.get(view).visitors;
     }
 
-    public static int contributions(int packed) {
-        return expand(packed & MASK);
+    public static int contributions(TextView view) {
+        return HEADERS.get(view).contributions;
     }
 
-    private static int compact(int value) {
-        int exponent = 0;
-        while (value > 999) {
-            value /= 10;
-            exponent++;
-        }
-        return value << EXPONENT_BITS | exponent;
+    // Other toolbar modes can replace the text without binding subreddit counts.
+    public static void drawn(TextView view) {
+        Header header = HEADERS.get(view);
+        if (header != null && header.waiting) header.displayed = new WeakReference<>(view.getText());
     }
 
-    private static int expand(int compact) {
-        int value = compact >> EXPONENT_BITS;
-        for (int exponent = compact & (1 << EXPONENT_BITS) - 1; exponent > 0; exponent--) value *= 10;
-        return value;
+    static void loaded(String account, String subreddit) {
+        MAIN.post(() -> {
+            if (!account.equalsIgnoreCase(CurrentAccount.name())) return;
+            for (Map.Entry<TextView, Header> entry : new HashMap<>(HEADERS).entrySet()) {
+                Header header = entry.getValue();
+                if (header.waiting && account.equalsIgnoreCase(header.account)
+                        && header.subreddit.equalsIgnoreCase(subreddit)
+                        && HEADERS.get(entry.getKey()) == header && header.displayed != null
+                        && header.displayed.get() == entry.getKey().getText()
+                        && SubredditPage.ready(subreddit) != null) {
+                    draw(entry.getKey(), header.members, 0);
+                }
+            }
+        });
+    }
+
+    /** Replaced by the patch with Sync's own drawing method. */
+    private static void draw(TextView view, int members, int online) {
+        throw new IllegalStateException();
     }
 }
