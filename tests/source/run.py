@@ -14,7 +14,8 @@ with tempfile.TemporaryDirectory() as tmp:
         for line in text.splitlines():
             if line.startswith("// include "):
                 path, start, stop = line[11:].split("|")
-                source = (root / path).read_text(encoding="utf-8")
+                source_path = Path(path) if path.startswith("extensions/") else root / path
+                source = source_path.read_text(encoding="utf-8")
                 first = source.index(start)
                 last = source.index(stop, first) if stop else source.rindex("}")
                 text = text.replace(line, source[first:last].replace(

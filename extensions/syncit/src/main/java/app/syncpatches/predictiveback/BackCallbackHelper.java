@@ -45,10 +45,12 @@ final class BackCallbackHelper {
         OnBackInvokedCallback callback = new OnBackAnimationCallback() {
             private View moving;
             private float scaleX, scaleY, alpha, pivotX, pivotY;
+            private boolean startedInside;
 
             @Override
             public void onBackStarted(BackEvent event) {
                 restore();
+                startedInside = !MainActivityState.isRootState(activity);
                 if (!insideAnimationEnabled() || !MainActivityState.swapsInside(activity)) return;
                 View root = activity.findViewById(android.R.id.content);
                 if (root == null || root.getWidth() == 0 || root.getHeight() == 0) return;
@@ -73,6 +75,7 @@ final class BackCallbackHelper {
 
             @Override
             public void onBackCancelled() {
+                startedInside = false;
                 restore();
             }
 
@@ -89,10 +92,16 @@ final class BackCallbackHelper {
             @Override
             public void onBackInvoked() {
                 restore();
+                boolean wasInside = startedInside;
+                startedInside = false;
+                if (registeredCallback != this) return;
                 try {
-                    // Keep the exact native back sequence used by the original coordinator.
-                    activity.onKeyUp(KeyEvent.KEYCODE_BACK,
-                            new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK));
+                    // If the surface closed during this gesture, a new Back press is needed
+                    // to leave the app. Otherwise keep Sync's native dismissal sequence.
+                    if (!wasInside || !MainActivityState.isRootState(activity)) {
+                        activity.onKeyUp(KeyEvent.KEYCODE_BACK,
+                                new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK));
+                    }
                 } catch (Throwable ignored) {
                     // A system callback must never crash the app.
                 }
