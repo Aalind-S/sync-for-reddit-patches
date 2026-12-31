@@ -14,6 +14,8 @@ import android.util.Log;
 import org.json.JSONArray;
 
 import java.io.BufferedReader;
+import java.io.DataInputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -122,7 +124,7 @@ public final class WaybackArchive {
             if (!whole) return response;
             byte[] bytes;
             try (Response read = response) {
-                bytes = read.body().bytes();
+                bytes = replayBytes(read.body());
             }
             saveFile(url, type, bytes);
             return response.newBuilder().body(ResponseBody.create(bytes, type)).build();
@@ -190,14 +192,22 @@ public final class WaybackArchive {
         return response.build();
     }
 
+    // The caller owns the response and closes it before returning the rebuilt body.
+    // Preserve eager failure detection. Never preallocate from an unbounded length.
+    private static byte[] replayBytes(ResponseBody body) throws IOException {
+        long length = body.contentLength();
+        if (length < 0 || length > ArchiveResponseCache.FILES.maxEntryBytes()) return body.bytes();
+        byte[] bytes = new byte[(int) length];
+        DataInputStream input = new DataInputStream(body.byteStream());
+        input.readFully(bytes);
+        if (input.read() != -1) throw new IOException("Archive body exceeds Content-Length");
+        return bytes;
+    }
+
     private static void saveFile(String url, MediaType type, byte[] bytes) {
         if (type == null || bytes.length == 0) return;
         byte[] header = (type + "\n").getBytes(StandardCharsets.UTF_8);
-        if (header.length + (long) bytes.length > ArchiveResponseCache.FILES.maxEntryBytes()) return;
-        byte[] stored = new byte[header.length + bytes.length];
-        System.arraycopy(header, 0, stored, 0, header.length);
-        System.arraycopy(bytes, 0, stored, header.length, bytes.length);
-        ArchiveResponseCache.FILES.put(url, stored, CAPTURE_TTL_MS);
+        ArchiveResponseCache.FILES.put(url, header, bytes, CAPTURE_TTL_MS);
     }
 
     private static void saveInBackground(String url, String userAgent) {

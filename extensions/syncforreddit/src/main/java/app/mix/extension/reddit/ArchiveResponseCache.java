@@ -85,7 +85,12 @@ public final class ArchiveResponseCache {
     }
 
     public synchronized void put(String url, byte[] body, long ttlMs) {
-        if (body == null || body.length > maxEntryBytes) return;
+        put(url, null, body, ttlMs);
+    }
+
+    synchronized void put(String url, byte[] prefix, byte[] body, long ttlMs) {
+        int extra = prefix == null ? 0 : prefix.length;
+        if (body == null || body.length > maxEntryBytes - extra) return;
         try {
             File file = fileFor(url);
             AtomicFile atomic = new AtomicFile(file);
@@ -94,8 +99,7 @@ public final class ArchiveResponseCache {
                 stream = atomic.startWrite();
                 DataOutputStream output = new DataOutputStream(stream);
                 output.writeLong(System.currentTimeMillis() + ttlMs);
-                output.writeInt(body.length);
-                output.write(body);
+                writePayload(output, prefix, body);
                 output.flush();
                 atomic.finishWrite(stream);
             } catch (IOException error) {
@@ -106,6 +110,12 @@ public final class ArchiveResponseCache {
         } catch (IOException error) {
             Log.w("MixArchive", "Archive cache write failed", error);
         }
+    }
+
+    private static void writePayload(DataOutputStream output, byte[] prefix, byte[] body) throws IOException {
+        output.writeInt((prefix == null ? 0 : prefix.length) + body.length);
+        if (prefix != null) output.write(prefix);
+        output.write(body);
     }
 
     private File fileFor(String url) throws IOException {
