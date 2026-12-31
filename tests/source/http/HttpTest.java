@@ -2,6 +2,11 @@ import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.util.*;
 import java.util.regex.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import okhttp3.*;
 import okhttp3.Interceptor.Chain;
 import org.json.*;
@@ -288,6 +293,65 @@ class HttpTest {
         assert hot(original, true).equals(original);
     }
 
+    @interface Nullable {}
+
+    static class GalleryRepair {
+        static boolean expired(String url) { return false; }
+    }
+
+    static class GalleryPeekMetadata {
+// include GalleryPeekMetadata|    private static final int MAX_ITEMS|
+    }
+
+    static JSONObject staticGallery(JSONObject metadata, String suffix) {
+        JSONArray items = new JSONArray();
+        for (String id : List.of("first", "second")) {
+            items.put(new JSONObject().put("media_id", id));
+            metadata.put(id, new JSONObject().put("e", "Image")
+                    .put("s", new JSONObject().put("u", "https://i.redd.it/" + id + suffix)));
+        }
+        return new JSONObject().put("gallery_data", new JSONObject().put("items", items))
+                .put("media_metadata", metadata);
+    }
+
+    static void galleryObservationOrder(boolean complete) throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch resume = new CountDownLatch(1);
+        JSONObject oldMetadata = new JSONObject() {
+            @Override public JSONObject optJSONObject(String key) {
+                entered.countDown();
+                try {
+                    assert resume.await(5, TimeUnit.SECONDS) : "old gallery was not released";
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(interrupted);
+                }
+                return super.optJSONObject(key);
+            }
+        };
+        String post = complete ? "postcomplete" : "postincomplete";
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            JSONObject old = staticGallery(oldMetadata, ".jpg");
+            Future<?> pending = worker.submit(() -> GalleryPeekMetadata.note(old, post));
+            assert entered.await(5, TimeUnit.SECONDS) : "old gallery did not start parsing";
+            JSONObject newMetadata = new JSONObject();
+            JSONObject newer = staticGallery(newMetadata, ".png");
+            if (!complete) newMetadata.remove("second");
+            GalleryPeekMetadata.note(newer, post);
+            List<String> expected = complete
+                    ? List.of("https://i.redd.it/first.png", "https://i.redd.it/second.png") : null;
+            assert Objects.equals(expected, GalleryPeekMetadata.get(post));
+            resume.countDown();
+            pending.get(5, TimeUnit.SECONDS);
+            assert Objects.equals(expected, GalleryPeekMetadata.get(post))
+                    : "an older parse must not replace a newer gallery observation";
+        } finally {
+            resume.countDown();
+            worker.shutdownNow();
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         checkHighlights();
         assert normalize("https://www.redgifs.com/watch/demo/?92#anchor")
@@ -323,6 +387,8 @@ class HttpTest {
         auth(302);
         inboxImages(false);
         inboxImages(true);
+        galleryObservationOrder(true);
+        galleryObservationOrder(false);
         System.out.println("Synthetic HTTP checks passed");
     }
 }

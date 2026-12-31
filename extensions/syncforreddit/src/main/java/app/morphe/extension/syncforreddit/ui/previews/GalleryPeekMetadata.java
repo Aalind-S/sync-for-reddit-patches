@@ -17,9 +17,11 @@ final class GalleryPeekMetadata {
     private GalleryPeekMetadata() {}
     private static final int MAX_ITEMS = 40;
     private static final class Entry {
-        final List<String> pictures;
+        @Nullable final List<String> pictures;
         final long expires = System.nanoTime() + TimeUnit.MINUTES.toNanos(10);
-        Entry(List<String> pictures) { this.pictures = Collections.unmodifiableList(pictures); }
+        Entry(@Nullable List<String> pictures) {
+            this.pictures = pictures == null ? null : Collections.unmodifiableList(pictures);
+        }
     }
     private static final Map<String, Entry> GALLERIES = new LinkedHashMap<String, Entry>(32, .75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<String, GalleryPeekMetadata.Entry> eldest) { return size() > 128; }
@@ -28,7 +30,7 @@ final class GalleryPeekMetadata {
     @Nullable static List<String> get(String id) {
         synchronized (GALLERIES) {
             Entry entry = GALLERIES.get(id);
-            if (entry == null) return null;
+            if (entry == null || entry.pictures == null) return null;
             if (System.nanoTime() - entry.expires >= 0) {
                 GALLERIES.remove(id);
                 return null;
@@ -51,23 +53,39 @@ final class GalleryPeekMetadata {
             source = parent;
         }
         JSONObject data = source.optJSONObject("gallery_data");
-        JSONObject meta = source.optJSONObject("media_metadata");
-        JSONArray items = data == null ? null : data.optJSONArray("items");
         if (data == null) return;
-        synchronized (GALLERIES) { GALLERIES.remove(id); }
-        if (items == null || meta == null || items.length() < 2 || items.length() > MAX_ITEMS) return;
+
+        // Reserve this post while validating off-lock. A newer observation can replace the
+        // reservation even when its metadata is incomplete.
+        Entry pending = new Entry(null);
+        synchronized (GALLERIES) { GALLERIES.put(id, pending); }
+        List<String> pictures = null;
+        try {
+            pictures = readPictures(data.optJSONArray("items"), source.optJSONObject("media_metadata"));
+        } finally {
+            synchronized (GALLERIES) {
+                if (GALLERIES.get(id) == pending) {
+                    if (pictures == null) GALLERIES.remove(id);
+                    else GALLERIES.put(id, new Entry(pictures));
+                }
+            }
+        }
+    }
+
+    @Nullable private static List<String> readPictures(@Nullable JSONArray items, @Nullable JSONObject meta) {
+        if (items == null || meta == null || items.length() < 2 || items.length() > MAX_ITEMS) return null;
         List<String> pictures = new ArrayList<>(items.length());
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.optJSONObject(i);
             String asset = item == null ? "" : item.optString("media_id");
-            if (!asset.matches("[A-Za-z0-9]{1,80}")) return;
+            if (!asset.matches("[A-Za-z0-9]{1,80}")) return null;
             JSONObject entry = meta.optJSONObject(asset);
             // Leave the native peek alone when any page is unknown, rather than renumbering it.
             String picture = entry == null ? null : still(entry, asset);
-            if (picture == null) return;
+            if (picture == null) return null;
             pictures.add(picture);
         }
-        synchronized (GALLERIES) { GALLERIES.put(id, new Entry(pictures)); }
+        return pictures;
     }
 
     @Nullable private static String still(JSONObject entry, String asset) {
