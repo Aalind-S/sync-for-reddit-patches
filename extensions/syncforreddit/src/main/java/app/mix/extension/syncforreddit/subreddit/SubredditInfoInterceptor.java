@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import app.mix.extension.syncforreddit.web.WebPages;
 import app.mix.extension.syncforreddit.web.WebSessionHealth;
 import app.mix.extension.syncforreddit.web.WebViewTransport;
 import com.android.volley.VolleyError;
@@ -37,6 +38,7 @@ import okhttp3.ResponseBody;
 @SuppressWarnings("unused")
 public final class SubredditInfoInterceptor implements Interceptor {
     private static final String HOST = "oauth.reddit.com";
+    private static volatile String userAgent;
     private static final long JOIN_TIMEOUT_S = 30;
     private static final Map<String, Shared> LOADING = new HashMap<>();
 
@@ -134,14 +136,12 @@ public final class SubredditInfoInterceptor implements Interceptor {
                 return Responses.replace(response, body);
             }
             String summary = data.optString("public_description").trim();
-            String sidebar = widgets(chain, request, subreddit);
-            String description = summary.isEmpty() ? sidebar
-                    : sidebar.isEmpty() ? summary : summary + "\n\n" + sidebar;
-            if (description.isEmpty()) return Responses.replace(response, body);
-            data.put("description", description);
+            // The feed waits for this response. Fetch widgets only on opening About.
+            userAgent = request.header("User-Agent");
+            data.put("description", summary + SubredditSidebar.MARKER);
             return Responses.replace(response, about.toString());
         } catch (Exception error) {
-            Log.w("MixSync", "Subreddit sidebar fallback failed for " + subreddit, error);
+            Log.w("MixSync", "Subreddit description failed for " + subreddit, error);
             return Responses.replace(response, body);
         }
     }
@@ -185,6 +185,14 @@ public final class SubredditInfoInterceptor implements Interceptor {
         return markdown.toString();
     }
 
+    // Do not retain a previous account's request or reuse an expired interceptor chain.
+    static String sidebar(String subreddit) throws Exception {
+        Request.Builder origin = new Request.Builder().url("https://" + HOST + "/");
+        String agent = userAgent;
+        if (agent != null) origin.header("User-Agent", agent);
+        return widgets(null, origin.build(), subreddit);
+    }
+
     /** The sidebar widgets as markdown, read with the website's token, which can reach them. */
     private static String widgets(Chain chain, Request request, String subreddit) throws Exception {
         String bearer = WebSessionHealth.ensureSignedIn() ? WebViewTransport.accountBearer() : null;
@@ -193,7 +201,9 @@ public final class SubredditInfoInterceptor implements Interceptor {
             return "";
         }
         Request website = request.newBuilder().header("Authorization", "Bearer " + bearer).build();
-        String widgets = Responses.get(chain, website, "/r/" + subreddit + "/api/widgets", "raw_json=1");
+        String path = "/r/" + subreddit + "/api/widgets";
+        String widgets = chain == null ? WebPages.api(website, path, "raw_json=1")
+                : Responses.get(chain, website, path, "raw_json=1");
         if (widgets == null) WebSessionHealth.suspect();
         JSONObject root = widgets == null ? null : new JSONObject(widgets);
         JSONObject items = root == null ? null : root.optJSONObject("items");
