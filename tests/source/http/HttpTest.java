@@ -352,6 +352,91 @@ class HttpTest {
         }
     }
 
+    static class ContentValues {
+        final String id;
+        ContentValues(String id) { this.id = id; }
+        String getAsString(String key) { return "_id".equals(key) ? id : null; }
+    }
+
+    static class TextUtils {
+        static String htmlEncode(String text) { return text; }
+    }
+
+    static class DateUtils {
+        static final long MINUTE_IN_MILLIS = 60_000;
+        static CharSequence getRelativeTimeSpanString(long when, long now, long interval) { return ""; }
+    }
+
+    static class RichContent {
+        static String open(String type, String data) { return ""; }
+        static String close() { return ""; }
+    }
+
+    static class Polls {
+        static class Logger extends HttpTest.Logger {
+            static void printDebug(java.util.function.Supplier<String> ignored) {}
+        }
+// include Polls|    private static final int MOST_OPTIONS|    private static String linkTo
+        private static String linkTo(JSONObject post, JSONObject poll) {
+            return POLL_LINK + post.optString("id");
+        }
+// include Polls|    private static String where|
+    }
+
+    static JSONObject poll(String id, String selection) {
+        JSONArray options = new JSONArray()
+                .put(new JSONObject().put("id", "tea").put("text", "Tea").put("vote_count", 3))
+                .put(new JSONObject().put("id", "coffee").put("text", "Coffee").put("vote_count", 2));
+        return new JSONObject().put("id", id).put("poll_data",
+                new JSONObject().put("options", options).put("user_selection", selection));
+    }
+
+    static void pollBinding() throws Exception {
+        String original = "<p>Body</p>";
+        ContentValues a = new ContentValues("pollone");
+        ContentValues b = new ContentValues("polltwo");
+        CurrentAccount.user = "fixture-one";
+        Polls.notice(poll(a.id, "tea"));
+        assert Polls.body(a, original).contains("<strong>Tea</strong>");
+        CurrentAccount.user = "fixture-two";
+        assert original.equals(Polls.body(a, original))
+                : "a previous account's selection must not render after switching accounts";
+
+        Polls.notice(poll(a.id, "coffee"));
+        Polls.notice(poll(b.id, "tea"));
+        assert Polls.body(a, original).contains("<strong>Coffee</strong>");
+        assert Polls.body(b, original).contains("<strong>Tea</strong>");
+        Polls.notice(new JSONObject().put("id", a.id));
+        assert original.equals(Polls.body(a, original))
+                : "missing poll data must clear the earlier block for that post";
+        Polls.notice(poll(a.id, "coffee"));
+        Polls.notice(new JSONObject().put("id", a.id).put("poll_data", new JSONObject()));
+        assert original.equals(Polls.body(a, original))
+                : "an invalid poll must clear its earlier result";
+
+        CountDownLatch firstNotice = new CountDownLatch(1);
+        CountDownLatch secondNotice = new CountDownLatch(1);
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            Future<String> first = worker.submit(() -> {
+                Polls.notice(poll(a.id, "tea"));
+                firstNotice.countDown();
+                assert secondNotice.await(5, TimeUnit.SECONDS);
+                return Polls.body(a, original);
+            });
+            assert firstNotice.await(5, TimeUnit.SECONDS);
+            Polls.notice(poll(a.id, "coffee"));
+            assert Polls.body(a, original).contains("<strong>Coffee</strong>");
+            secondNotice.countDown();
+            assert first.get(5, TimeUnit.SECONDS).contains("<strong>Tea</strong>")
+                    : "a parallel parse must keep its own poll body";
+        } finally {
+            secondNotice.countDown();
+            worker.shutdownNow();
+            CurrentAccount.user = "one";
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         checkHighlights();
         assert normalize("https://www.redgifs.com/watch/demo/?92#anchor")
@@ -389,6 +474,7 @@ class HttpTest {
         inboxImages(true);
         galleryObservationOrder(true);
         galleryObservationOrder(false);
+        pollBinding();
         System.out.println("Synthetic HTTP checks passed");
     }
 }

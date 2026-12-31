@@ -10,11 +10,11 @@ import androidx.annotation.Nullable;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
+import app.mix.extension.syncforreddit.CurrentAccount;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.syncforreddit.mirrored.Mirrored;
 import app.morphe.extension.syncforreddit.ui.rich.RichContent;
@@ -53,19 +53,31 @@ public final class Polls {
     private static final String POLL_LINK = "https://www.reddit.com/poll/";
 
     /**
-     * What each post's poll comes to, by the post's id.
-     *
-     * <p>Keyed rather than simply held, because the parser calls itself: a crosspost is parsed
-     * from inside the parse of the post that carries it, and a single remembered value would be
-     * the inner post's by the time the outer one came to be written.
+     * The two hooks run in the same native parser call. Keep parallel calls apart, but keep
+     * separate post IDs on one thread because the parser recurses through crossposts.
      */
-    private static final Map<String, String> drawn = Collections.synchronizedMap(
-            new LinkedHashMap<String, String>(REMEMBERED, 0.75f, true) {
+    private static final ThreadLocal<Map<String, RenderedPoll>> drawn =
+            new ThreadLocal<Map<String, RenderedPoll>>() {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
-                    return size() > REMEMBERED;
+                protected Map<String, RenderedPoll> initialValue() {
+                    return new LinkedHashMap<String, RenderedPoll>(REMEMBERED, 0.75f, true) {
+                        @Override
+                        protected boolean removeEldestEntry(Map.Entry<String, RenderedPoll> eldest) {
+                            return size() > REMEMBERED;
+                        }
+                    };
                 }
-            });
+            };
+
+    private static final class RenderedPoll {
+        final String account;
+        final String html;
+
+        RenderedPoll(@Nullable String account, String html) {
+            this.account = account;
+            this.html = html;
+        }
+    }
 
     private Polls() {}
 
@@ -75,22 +87,20 @@ public final class Polls {
     }
 
     public static void notice(@Nullable JSONObject post) {
-        if (!enabled()) return;
-        if (post == null) {
-            return;
-        }
+        if (post == null) return;
         try {
-            JSONObject poll = post.optJSONObject("poll_data");
-            if (poll == null) {
-                return;
-            }
             String id = post.optString("id", "");
-            if (id.isEmpty()) {
-                return;
-            }
+            if (id.isEmpty()) return;
+            Map<String, RenderedPoll> blocks = drawn.get();
+            // A fresh parse invalidates the previous block even if this response omits the poll.
+            blocks.remove(id);
+            if (!enabled()) return;
+            JSONObject poll = post.optJSONObject("poll_data");
+            if (poll == null) return;
+            String account = CurrentAccount.name();
             String block = render(post, poll);
             if (block != null) {
-                drawn.put(id, block);
+                blocks.put(id, new RenderedPoll(account, block));
                 Logger.printDebug(() -> "polls: " + id + " carries a poll");
             }
         } catch (Throwable ex) {
@@ -113,10 +123,13 @@ public final class Polls {
             if (id == null) {
                 return html;
             }
-            String block = drawn.get(id);
-            if (block == null) {
+            RenderedPoll poll = drawn.get().get(id);
+            if (poll == null) return html;
+            String account = CurrentAccount.name();
+            if (poll.account == null ? account != null : !poll.account.equalsIgnoreCase(account)) {
                 return html;
             }
+            String block = poll.html;
             // An empty body is the ordinary case: a poll is usually posted with nothing else.
             // The rule is drawn only where there is something above it to be ruled off from --
             // on its own it is a bare dash at the top of the post, which is what a mirrored
