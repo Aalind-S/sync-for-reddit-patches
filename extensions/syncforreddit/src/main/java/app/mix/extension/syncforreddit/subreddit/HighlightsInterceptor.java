@@ -6,6 +6,7 @@
  */
 package app.mix.extension.syncforreddit.subreddit;
 
+import app.mix.extension.syncforreddit.CurrentAccount;
 import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
 import android.util.Log;
 
@@ -34,16 +35,27 @@ public final class HighlightsInterceptor implements Interceptor {
     @Override
     public Response intercept(@NonNull Chain chain) throws IOException {
         Request request = chain.request();
-        String subreddit = SubredditPage.subreddit(request, "hot.json");
-        if (!SyncUpSettings.flag("morphe_feature_subreddit_highlights", true) || subreddit == null
-                || request.url().queryParameter("after") != null) {
+        if (!SyncUpSettings.flag("morphe_feature_subreddit_highlights", true)
+                || request.url().queryParameter("after") != null) return chain.proceed(request);
+        // Warm on About even when weekly stats are not selected.
+        String about = SubredditPage.subreddit(request, "about.json");
+        if (about != null) {
+            SubredditPage.prepare(about);
             return chain.proceed(request);
         }
+        String subreddit = SubredditPage.subreddit(request, "hot.json");
+        if (subreddit == null) return chain.proceed(request);
+        String account = CurrentAccount.name();
+        if (account == null) return chain.proceed(request);
+        SubredditPage.prepare(subreddit);
         Response response = chain.proceed(request);
         if (!response.isSuccessful() || response.body() == null) return response;
+        // A late page can supply the next refresh. Do not consume or rewrite the
+        // original listing while waiting for it, or after a switch of accounts.
+        SubredditPage page = SubredditPage.ready(subreddit);
+        if (page == null || page.highlights.isEmpty() || !account.equalsIgnoreCase(CurrentAccount.name())
+                || chain.call().isCanceled()) return response;
         String body = response.body().string();
-        SubredditPage page = SubredditPage.get(subreddit);
-        if (page == null || page.highlights.isEmpty()) return Responses.replace(response, body);
         try {
             JSONObject listing = new JSONObject(body);
             JSONObject data = listing.optJSONObject("data");
@@ -75,7 +87,8 @@ public final class HighlightsInterceptor implements Interceptor {
                 promoted.put(id, child);
                 ordered.put(child);
             }
-            if (promoted.isEmpty()) return Responses.replace(response, body);
+            if (promoted.isEmpty() || !account.equalsIgnoreCase(CurrentAccount.name())
+                    || chain.call().isCanceled()) return Responses.replace(response, body);
             for (int i = 0; i < children.length(); i++) {
                 Object child = children.opt(i);
                 // Preserve unfamiliar rows and native order. Move only the exact promoted object.

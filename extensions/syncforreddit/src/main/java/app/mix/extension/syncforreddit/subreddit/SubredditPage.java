@@ -26,7 +26,8 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import app.mix.extension.syncforreddit.CurrentAccount;
-import java.util.concurrent.Future;
+import app.mix.extension.syncforreddit.shared.ClientHooks;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -78,10 +79,16 @@ final class SubredditPage {
                 && "r".equals(path.get(0)) && resource.equals(path.get(2)) ? path.get(1) : null;
     }
 
-    /** The subreddit's page, joining a load already under way for it or starting one. */
-    static SubredditPage get(String subreddit) {
+    /** The subreddit's page can be prepared without holding an API response. */
+    static void prepare(String subreddit) {
         String account = CurrentAccount.name();
-        if (account == null) return null;
+        if (account != null && subreddit != null && subreddit.matches("[A-Za-z0-9_]{1,21}")
+                && !subreddit.matches("(?i)all|popular|mod|friends")) {
+            entry(account, subreddit);
+        }
+    }
+
+    private static Load entry(String account, String subreddit) {
         String key = (account + "/" + subreddit).toLowerCase(Locale.ROOT);
         Load entry;
         synchronized (pages) {
@@ -95,6 +102,30 @@ final class SubredditPage {
                 pages.put(key, entry);
             }
         }
+        return entry;
+    }
+
+    /** Never start or wait for a lookup while drawing or consuming a response. */
+    static SubredditPage ready(String subreddit) {
+        String account = CurrentAccount.name();
+        if (account == null || subreddit == null) return null;
+        Load entry;
+        synchronized (pages) {
+            entry = pages.get((account + "/" + subreddit).toLowerCase(Locale.ROOT));
+            if (entry == null || !entry.page.isDone() || entry.expired()) return null;
+        }
+        return result(entry, account);
+    }
+
+    /** Only the existing restriction diagnosis for a failed About request waits. */
+    static SubredditPage get(String subreddit) {
+        String account = CurrentAccount.name();
+        if (account == null) return null;
+        Load entry = entry(account, subreddit);
+        return entry == null ? null : result(entry, account);
+    }
+
+    private static SubredditPage result(Load entry, String account) {
         try {
             SubredditPage result = entry.page.get(WAIT_MS, TimeUnit.MILLISECONDS);
             return account.equalsIgnoreCase(CurrentAccount.name()) ? result : null;
@@ -157,12 +188,12 @@ final class SubredditPage {
     }
 
     private static final class Load {
-        final Future<SubredditPage> page;
+        final FutureTask<SubredditPage> page;
         private volatile long expiresAt;
 
         Load(String account, String subreddit) {
             long queued = SystemClock.elapsedRealtime();
-            page = LOADER.submit(() -> {
+            page = new FutureTask<SubredditPage>(() -> {
                 SubredditPage result = null;
                 try {
                     if (SystemClock.elapsedRealtime() - queued >= WAIT_MS) return null;
@@ -171,7 +202,14 @@ final class SubredditPage {
                 } finally {
                     expiresAt = SystemClock.elapsedRealtime() + (result == null ? FAILURE_MS : TTL_MS);
                 }
-            });
+            }) {
+                @Override
+                protected void done() {
+                    // Publish only after isDone() is true, including for a fast lookup.
+                    if (ClientHooks.useWeeklyStatsInterceptor()) WeeklyStats.loaded(account, subreddit);
+                }
+            };
+            LOADER.execute(page);
         }
 
         boolean expired() {

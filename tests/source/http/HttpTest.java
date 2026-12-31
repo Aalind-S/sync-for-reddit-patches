@@ -231,7 +231,65 @@ class HttpTest {
         assert "agent".equals(fixture.getRequestProperty("User-Agent"));
     }
 // include RedgifsLinkCompat|public static String normalize|
+    static class Log {
+        static void w(String tag, String msg, Throwable... ignored) {}
+    }
+    static class SyncUpSettings {
+        static boolean flag(String key, boolean fallback) { return fallback; }
+    }
+    static class CurrentAccount {
+        static String user = "one";
+        static String name() { return user; }
+    }
+    static class SubredditPage {
+        static final String HOST = "oauth.reddit.com";
+        static SubredditPage result;
+        List<String> highlights = List.of();
+// include SubredditPage|static String subreddit(|/** The subreddit's page can be prepared
+        static void prepare(String subreddit) {}
+        static SubredditPage ready(String subreddit) { return result; }
+    }
+    static class Responses {
+// include Responses|static final MediaType JSON|
+    }
+    static class Hot implements Interceptor {
+// include HighlightsInterceptor|public Response intercept|
+    }
+
+    static String hot(String body, boolean switchAccount) throws IOException {
+        Request r = new Request.Builder().url("https://oauth.reddit.com/r/demo/hot.json").build();
+        OkHttpClient client = new OkHttpClient.Builder().addInterceptor(new Hot()).addInterceptor(chain -> {
+            assert chain.request().url().encodedPath().endsWith("/hot.json");
+            if (switchAccount) CurrentAccount.user = "two";
+            return reply(chain.request(), 200, body, "application/json");
+        }).build();
+        try (Response response = client.newCall(r).execute()) {
+            return response.body().string();
+        }
+    }
+
+    static void checkHighlights() throws IOException {
+        JSONArray rows = new JSONArray();
+        for (String id : List.of("a", "b", "c"))
+            rows.put(new JSONObject().put("kind", "t3").put("data", new JSONObject().put("id", id)));
+        rows.put("unknown");
+        String original = new JSONObject().put("data", new JSONObject().put("children", rows)).toString();
+        assert hot(original, false).equals(original);
+        SubredditPage.result = new SubredditPage();
+        assert hot(original, false).equals(original);
+        SubredditPage.result.highlights = List.of("c", "a");
+        JSONArray promoted = new JSONObject(hot(original, false)).getJSONObject("data").getJSONArray("children");
+        assert promoted.length() == 4 && promoted.getString(3).equals("unknown");
+        for (int i = 0; i < 3; i++) {
+            JSONObject data = promoted.getJSONObject(i).getJSONObject("data");
+            assert data.getString("id").equals(List.of("c", "a", "b").get(i));
+            assert data.optBoolean("stickied") == (i < 2);
+        }
+        assert hot(original, true).equals(original);
+    }
+
     public static void main(String[] args) throws Exception {
+        checkHighlights();
         assert normalize("https://www.redgifs.com/watch/demo/?92#anchor")
                 .equals("https://www.redgifs.com/watch/demo");
         assert normalize("https://example.org/demo/?92").equals("https://example.org/demo/?92");
