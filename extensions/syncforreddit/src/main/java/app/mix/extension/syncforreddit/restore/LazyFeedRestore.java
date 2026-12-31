@@ -30,8 +30,9 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Executor;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import app.mix.extension.reddit.Diagnostics;
@@ -43,7 +44,8 @@ public final class LazyFeedRestore {
     static final String AGENT = "mix_lazy_user_agent";
     static final String IDS = "mix_lazy_ids";
     private static final String LOG_TAG = "MixFeedRestore";
-    private static final Executor worker = Executors.newSingleThreadExecutor();
+    private static final ThreadPoolExecutor worker = new ThreadPoolExecutor(
+            1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>());
     private static long generation;
     private static String activeList;
     private static String activeAccount;
@@ -66,10 +68,17 @@ public final class LazyFeedRestore {
         long page = activate(listKey, account, replace);
         String feed = listing.optString(FEED);
         JSONArray ids = listing.optJSONArray(IDS);
-        if (feed.isEmpty() || ids == null || !begin(page, ids)) return;
+        if (feed.isEmpty() || ids == null) return;
+        enqueue(page, ids, () -> resolve(context, listing, listKey, inserted, page, account, feed));
+    }
+
+    // Register and submit under the generation lock so a late insert cannot
+    // enqueue a stale listing just after activate() cleared the old queue.
+    private static synchronized void enqueue(long page, JSONArray ids, Runnable work) {
+        if (!begin(page, ids)) return;
         worker.execute(() -> {
             try {
-                resolve(context, listing, listKey, inserted, page, account, feed);
+                work.run();
             } finally {
                 finish(page, ids);
             }
@@ -198,6 +207,9 @@ public final class LazyFeedRestore {
             activeList = listKey;
             activeAccount = account;
             refreshPending.set(0);
+            // All queued listings belong to earlier generations. The running
+            // restore still uses current() and finish() to avoid stale updates.
+            worker.getQueue().clear();
             pendingIds.clear();
         }
         return generation;
