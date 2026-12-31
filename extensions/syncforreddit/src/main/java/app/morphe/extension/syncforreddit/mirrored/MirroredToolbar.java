@@ -33,6 +33,8 @@ import java.net.URL;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.syncforreddit.mirror.MirrorAddress;
@@ -165,6 +167,7 @@ public final class MirroredToolbar {
 
         View picture = within(bar, A_PICTURE);
         if (picture != null) {
+            bindings.remove(picture);
             picture.setVisibility(View.VISIBLE);
         }
         sort(bar, true);
@@ -243,6 +246,7 @@ public final class MirroredToolbar {
         // picture was asked for, the generic letter stayed on the screen throughout — and
         // where the instance cannot answer for the picture it stays for good. A gap says
         // nothing; the letter says this thread belongs to a subreddit, which it does not.
+        bindings.remove(picture);
         picture.setVisibility(View.INVISIBLE);
         String address = ours == null ? null : MirroredCounts.pictureOf(ours);
         if (address == null || address.isEmpty()) {
@@ -259,12 +263,18 @@ public final class MirroredToolbar {
         if (!watching.isAlive()) {
             return;
         }
+        Object waiting = new Object();
+        bindings.put(picture, waiting);
         watching.addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             private int frames;
 
             @Override
             public boolean onPreDraw() {
                 try {
+                    if (bindings.get(picture) != waiting) {
+                        stop();
+                        return true;
+                    }
                     String address = MirroredCounts.pictureOf(ours);
                     if (address == null || address.isEmpty()) {
                         if (++frames < FRAMES_TO_WAIT) {
@@ -300,49 +310,89 @@ public final class MirroredToolbar {
      * instance's password and client certificate the way everything else of ours is.
      */
     static void fetchInto(ImageView picture, String address) {
-        // **A feed row is bound again every time it scrolls past**, so a picture asked for on
-        // each bind is the same request over and over -- and on a mirrored timeline every row
-        // wants the same one. Kept by address, which is the account's own picture, so a feed
-        // of one account costs a single fetch however far it is scrolled.
-        Bitmap kept = keptFor(address);
-        if (kept != null) {
-            drawInto(picture, kept);
+        // All binding and cache operations run on the main thread. Workers
+        // carry only the address and a request token, never a view or activity.
+        Bitmap hit = kept.get(address);
+        if (hit != null && !hit.isRecycled()) {
+            bindings.remove(picture);
+            drawInto(picture, hit);
             return;
         }
-        new Thread(() -> {
-            Bitmap drawn = null;
-            try {
-                HttpURLConnection asking =
-                        (HttpURLConnection) new URL(address).openConnection();
-                asking.setRequestMethod("GET");
-                asking.setConnectTimeout(5000);
-                asking.setReadTimeout(5000);
-                for (MirrorSite site : MirrorSites.all()) {
-                    if (MirrorAddress.isOurAddress(site, address)) {
-                        MirrorServer.offerOn(site, asking);
-                        String said = MirrorServer.authorization(site);
-                        if (said != null && !said.isEmpty()) {
-                            asking.setRequestProperty("Authorization", said);
-                        }
-                        break;
-                    }
-                }
-                try (InputStream answered = asking.getInputStream()) {
-                    drawn = BitmapFactory.decodeStream(answered);
-                } finally {
-                    asking.disconnect();
-                }
-            } catch (Throwable ex) {
-                Logger.printInfo(() -> "mirrored: no picture for the toolbar: " + ex);
-            }
+        Object pending = loading.get(address);
+        if (pending != null) {
+            bindings.put(picture, pending);
+            return;
+        }
+        FaceRequest request = new FaceRequest();
+        bindings.put(picture, request);
+        loading.put(address, request);
+        startWaiting();
+    }
 
-            Bitmap settled = drawn;
-            if (settled == null) {
-                return;
+    // Leave queued work on the UI thread so obsolete bindings can be pruned
+    // and even completed bitmaps awaiting UI delivery count toward the limit.
+    private static void startWaiting() {
+        java.util.Iterator<Map.Entry<String, FaceRequest>> entries = loading.entrySet().iterator();
+        while (entries.hasNext()) {
+            Map.Entry<String, FaceRequest> entry = entries.next();
+            FaceRequest request = entry.getValue();
+            if (request.started) continue;
+            if (!bindings.containsValue(request)) {
+                entries.remove();
+                continue;
             }
-            keep(address, settled);
-            drawInto(picture, settled);
-        }, "sync-up-face").start();
+            if (running >= WORKERS) continue;
+            String address = entry.getKey();
+            request.started = true;
+            running++;
+            faces.execute(() -> {
+                Bitmap result = fetch(address);
+                main.post(() -> deliver(address, request, result));
+            });
+        }
+    }
+
+    private static void deliver(String address, FaceRequest request, Bitmap result) {
+        loading.remove(address);
+        running--;
+        startWaiting();
+        if (result != null) keep(address, result);
+        for (ImageView target : new java.util.ArrayList<>(bindings.keySet())) {
+            if (target == null || bindings.get(target) != request) continue;
+            bindings.remove(target);
+            if (result != null) drawInto(target, result);
+        }
+    }
+
+    private static Bitmap fetch(String address) {
+        Bitmap drawn = null;
+        try {
+            HttpURLConnection asking =
+                    (HttpURLConnection) new URL(address).openConnection();
+            asking.setRequestMethod("GET");
+            asking.setConnectTimeout(5000);
+            asking.setReadTimeout(5000);
+            for (MirrorSite site : MirrorSites.all()) {
+                if (MirrorAddress.isOurAddress(site, address)) {
+                    MirrorServer.offerOn(site, asking);
+                    String said = MirrorServer.authorization(site);
+                    if (said != null && !said.isEmpty()) {
+                        asking.setRequestProperty("Authorization", said);
+                    }
+                    break;
+                }
+            }
+            try (InputStream answered = asking.getInputStream()) {
+                Bitmap decoded = BitmapFactory.decodeStream(answered);
+                if (decoded != null) drawn = round(decoded);
+            } finally {
+                asking.disconnect();
+            }
+        } catch (Throwable ex) {
+            Logger.printInfo(() -> "mirrored: no picture for the toolbar: " + ex);
+        }
+
+        return drawn;
     }
 
     /**
@@ -658,37 +708,39 @@ public final class MirroredToolbar {
     @Nullable
     // region The pictures already fetched
 
-    /** How many accounts' pictures are worth keeping. A screen shows one or two. */
-    private static final int PICTURES_KEPT = 16;
-
-    private static final Map<String, Bitmap> kept =
-            new LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<String, Bitmap> eldest) {
-                    return size() > PICTURES_KEPT;
-                }
-            };
-
-    private static synchronized Bitmap keptFor(String address) {
-        Bitmap held = kept.get(address);
-        return held == null || held.isRecycled() ? null : held;
+    private static final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final class FaceRequest {
+        boolean started;
     }
 
-    private static synchronized void keep(String address, Bitmap drawn) {
+    private static int running;
+    private static final int WORKERS = 2;
+    private static final ExecutorService faces = Executors.newFixedThreadPool(WORKERS,
+            task -> new Thread(task, "sync-up-face"));
+    private static final Map<ImageView, Object> bindings = new WeakHashMap<>();
+    private static final Map<String, FaceRequest> loading = new LinkedHashMap<>();
+    private static final Map<String, Bitmap> kept = new LinkedHashMap<>(16, 0.75f, true);
+
+    // Cache the displayed circle, not the original plus a new copy on every bind.
+    // An oversized image can still be delivered to all of its waiting views.
+    private static void keep(String address, Bitmap drawn) {
         kept.put(address, drawn);
+        long bytes = 0;
+        for (Bitmap held : kept.values()) bytes += held.getAllocationByteCount();
+        java.util.Iterator<Bitmap> oldest = kept.values().iterator();
+        while (bytes > (4L << 20) || kept.size() > 16) {
+            bytes -= oldest.next().getAllocationByteCount();
+            oldest.remove();
+        }
     }
 
-    /** Draws it in, round, as the app draws every other one, on the drawing thread. */
     private static void drawInto(ImageView picture, Bitmap drawn) {
-        picture.post(() -> {
-            try {
-                picture.setImageDrawable(new BitmapDrawable(
-                        picture.getResources(), round(drawn)));
-                picture.setVisibility(View.VISIBLE);
-            } catch (Throwable ex) {
-                Logger.printInfo(() -> "mirrored: could not draw the picture: " + ex);
-            }
-        });
+        try {
+            picture.setImageDrawable(new BitmapDrawable(picture.getResources(), drawn));
+            picture.setVisibility(View.VISIBLE);
+        } catch (Throwable ex) {
+            Logger.printInfo(() -> "mirrored: could not draw the picture: " + ex);
+        }
     }
 
     // endregion
