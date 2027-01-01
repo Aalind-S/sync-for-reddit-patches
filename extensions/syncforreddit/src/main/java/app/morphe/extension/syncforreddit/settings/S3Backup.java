@@ -15,7 +15,9 @@ import androidx.preference.Preference;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -24,6 +26,8 @@ import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -337,7 +341,7 @@ public final class S3Backup {
      * @return How many settings were written.
      */
     private static int restore(Held held, S3BackupAccount<SharedPreferences> target) throws Exception {
-        requireRestoreStore(target);
+        Map<String, ?> before = requireRestoreStore(target).getAll();
         if (S3Settings.perAccount() && !held.account.equals(target.account())) {
             throw new S3Client.Failure("That backup belongs to another account.");
         }
@@ -358,49 +362,72 @@ public final class S3Backup {
 
         JSONObject backup;
         try {
-            backup = new JSONObject(new String(body, StandardCharsets.UTF_8));
+            String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body)).toString();
+            JSONTokener input = new JSONTokener(text);
+            backup = new JSONObject(input);
+            if (input.nextClean() != 0 || text.indexOf(0) >= 0) throw invalidBackup();
         } catch (Exception ex) {
-            throw new S3Client.Failure("That file is not a settings backup.");
+            throw invalidBackup();
         }
 
+        // Defaults supply type hints only. Missing keys in older backups stay untouched.
         SharedPreferences.Editor editing = requireRestoreStore(target).edit();
-        int written = 0;
+        java.util.Set<String> written = new java.util.HashSet<>();
         Iterator<String> keys = backup.keys();
         while (keys.hasNext()) {
             String key = keys.next();
+            if (key.isEmpty()) throw invalidBackup();
+            if (pa.q.j4(key) || PrivateSettings.isPrivate(key)) continue;
             Object value = backup.opt(key);
-            if (key == null || value == null || pa.q.j4(key)) {
-                continue;
-            }
-            if (value instanceof Integer) {
+            Object expected = before.containsKey(key) ? before.get(key) : CompleteBackups.defaultFor(key);
+            if (value instanceof JSONArray) {
+                if (expected != null && !(expected instanceof java.util.Set)) throw invalidBackup();
+                JSONArray among = (JSONArray) value;
+                java.util.HashSet<String> set = new java.util.HashSet<>();
+                for (int at = 0; at < among.length(); at++) {
+                    Object item = among.opt(at);
+                    if (!(item instanceof String)) throw invalidBackup();
+                    set.add((String) item);
+                }
+                editing.putStringSet(key, set);
+            } else if (value instanceof Number && (expected instanceof Float
+                    || (expected == null && !(value instanceof Integer || value instanceof Long)))) {
+                // JSON erases the distinction between 2f and 2. Android parses fractions as Double.
+                float number = ((Number) value).floatValue();
+                if (Float.isInfinite(number) || Float.isNaN(number)) throw invalidBackup();
+                editing.putFloat(key, number);
+            } else if (value instanceof Integer && expected instanceof Long) {
+                editing.putLong(key, ((Integer) value).longValue());
+            } else if (expected != null && !expected.getClass().isInstance(value)) {
+                throw invalidBackup();
+            } else if (value instanceof Integer) {
                 editing.putInt(key, (Integer) value);
+            } else if (value instanceof Long) {
+                editing.putLong(key, (Long) value);
             } else if (value instanceof String) {
                 editing.putString(key, (String) value);
             } else if (value instanceof Boolean) {
                 editing.putBoolean(key, (Boolean) value);
-            } else if (value instanceof Float) {
-                editing.putFloat(key, (Float) value);
-            } else if (value instanceof Long) {
-                editing.putLong(key, (Long) value);
-            } else if (value instanceof JSONArray) {
-                JSONArray among = (JSONArray) value;
-                java.util.HashSet<String> set = new java.util.HashSet<>();
-                for (int at = 0; at < among.length(); at++) {
-                    set.add(among.getString(at));
-                }
-                editing.putStringSet(key, set);
             } else {
-                // A Double among them is what Sync leaves out too: it never wrote one.
-                Logger.printInfo(() -> "s3: left " + key + " out, as Sync would");
-                continue;
+                throw invalidBackup();
             }
-            written++;
+            written.add(key);
+        }
+        if (written.isEmpty()) throw new S3Client.Failure("No restorable settings were found.");
+        Map<String, ?> current = requireRestoreStore(target).getAll();
+        for (String key : written) {
+            if (!Objects.equals(before.get(key), current.get(key))) {
+                throw new S3Client.Failure("Settings changed during download. Review them and try again.");
+            }
         }
         requireRestoreStore(target);
-        editing.apply();
-        int count = written;
-        Logger.printInfo(() -> "s3: restored " + count + " settings");
-        return count;
+        if (!editing.commit()) throw new S3Client.Failure("Could not save the restored settings to disk.");
+        Logger.printInfo(() -> "s3: restored " + written.size() + " settings");
+        return written.size();
+    }
+
+    private static S3Client.Failure invalidBackup() {
+        return new S3Client.Failure("The backup contains invalid or incompatible settings.");
     }
 
     private static SharedPreferences currentStore(S3BackupAccount<SharedPreferences> target) {
