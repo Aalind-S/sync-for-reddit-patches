@@ -13,6 +13,7 @@ import app.morphe.patches.reddit.customclients.sync.SyncForRedditCompatible
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.extension.sharedExtensionPatch
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.http.interceptHttpRequests
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.settings.fadeDisabledRowsPatch
+import app.morphe.patches.reddit.customclients.sync.syncforreddit.ui.links.reverseImageSearchLinksPatch
 import app.morphe.patcher.util.getReference
 import app.morphe.patcher.util.returnEarly
 import com.android.tools.smali.dexlib2.Opcode
@@ -139,6 +140,7 @@ val inlineCommentMediaPatch = bytecodePatch(
         interceptHttpRequests,
         fadeDisabledRowsPatch,
         commentColumnPatch,
+        reverseImageSearchLinksPatch,
     )
 
     compatibleWith(*SyncForRedditCompatible)

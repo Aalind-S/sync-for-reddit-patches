@@ -32,6 +32,42 @@ import com.android.tools.smali.dexlib2.util.ReferenceUtil
 private const val EXTENSION_CLASS_DESCRIPTOR =
     "Lapp/morphe/extension/syncforreddit/ui/links/WebsitePreviews;"
 
+private const val REVERSE_IMAGE_PAGE =
+    "Lapp/morphe/extension/syncforreddit/ui/links/ReverseImageSearchLinks;->isPage(Ljava/lang/String;)Z"
+
+// Sync Up 3103c8e. This classifier also controls how Sync opens links, beyond the inline renderer.
+private val nativeMediaLinkFingerprint = Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
+    parameters = listOf("Ljava/lang/String;"),
+    returnType = "Z",
+    strings = listOf("i.reddituploads.com", "g.redditmedia.com", "mediadownloads.mlb.com"),
+)
+
+internal val reverseImageSearchLinksPatch = bytecodePatch {
+    dependsOn(sharedExtensionPatch)
+
+    execute {
+        requireExtensionMethods(REVERSE_IMAGE_PAGE)
+        nativeMediaLinkFingerprint.method.apply {
+            if (implementation!!.registerCount < 2) {
+                throw PatchException("Sync's media link classifier has no local register")
+            }
+            // Returning false composes with the retired-media-host guard on this same method.
+            addInstructionsWithLabels(
+                0,
+                """
+                    invoke-static/range {p0 .. p0}, $REVERSE_IMAGE_PAGE
+                    move-result v0
+                    if-eqz v0, :original
+                    const/4 v0, 0x0
+                    return v0
+                """,
+                ExternalLabel("original", getInstruction(0)),
+            )
+        }
+    }
+}
+
 private const val WIDTH_METHOD = "widthFor(I)I"
 
 private const val HEIGHT_METHOD = "heightFor(I)I"
@@ -194,7 +230,7 @@ private fun Instruction.asks(on: String, named: String): Boolean {
 internal val websitePreviewsPatch = bytecodePatch(
     description = "Lets a reader choose how large a website preview is drawn.",
 ) {
-    dependsOn(sharedExtensionPatch, commentColumnPatch)
+    dependsOn(sharedExtensionPatch, commentColumnPatch, reverseImageSearchLinksPatch)
 
     execute {
         requireExtensionMethods(

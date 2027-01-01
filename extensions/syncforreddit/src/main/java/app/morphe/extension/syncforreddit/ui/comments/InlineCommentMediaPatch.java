@@ -4,6 +4,7 @@ import java.util.Locale;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.syncforreddit.settings.SyncUpSettings;
+import app.morphe.extension.syncforreddit.ui.links.ReverseImageSearchLinks;
 
 /**
  * Whether a link in a comment is drawn as the picture it points at, rather than as a chip naming
@@ -1150,6 +1151,7 @@ public final class InlineCommentMediaPatch {
      */
     public static boolean shouldInline(boolean sync, String link) {
         if (sync) {
+            if (ReverseImageSearchLinks.isPage(link)) return false;
             Logger.printDebug(() -> "inline comments: Sync already draws " + link);
             return true;
         }
@@ -1169,6 +1171,7 @@ public final class InlineCommentMediaPatch {
 
     /** @return Whether the address points at something that can be drawn. */
     private static boolean isMedia(String link) {
+        if (ReverseImageSearchLinks.isPage(link)) return false;
         if (app.mix.extension.syncforreddit.media.video.RedditVideoLinkExtension.playerPath(link) != null) return true;
         String lower = link.toLowerCase(Locale.ROOT);
 
