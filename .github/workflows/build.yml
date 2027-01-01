@@ -72,7 +72,7 @@ jobs:
 
   release:
     needs: build
-    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/integrate-1.9.0') || (github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.event.before == 'f78cf78c3baa6620dd63a495a9c0cdc30dd60383' && startsWith(github.event.head_commit.message, 'Prepare Sync Unified v1.10.0-rc.6'))
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/integrate-1.9.0')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -94,10 +94,6 @@ jobs:
           version=$(sed -n 's/^version[[:space:]]*=[[:space:]]*//p' gradle.properties | tr -d '\r')
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Invalid bundle version: $version"
-            exit 1
-          fi
-          if [[ "$GITHUB_REF_TYPE" == branch && "$GITHUB_REF_NAME" == dev && "$version" != "1.10.0-rc.6" ]]; then
-            echo "::error::This dev release run is authorized only for v1.10.0-rc.6"
             exit 1
           fi
           if [[ "$GITHUB_REF_TYPE" == branch && "$GITHUB_REF_NAME" != main && "$version" != *-* ]]; then
