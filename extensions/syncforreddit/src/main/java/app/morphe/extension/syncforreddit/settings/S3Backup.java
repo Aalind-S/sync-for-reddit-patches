@@ -89,8 +89,8 @@ public final class S3Backup {
     /** Our own file, holding when the last automatic one went and whether it failed. */
     private static final String STATE = "sync_up_s3_state";
     private static final String SENT = "sent-";
-    private static final String FAILED = "failed";
-    private static final String FAILED_AT = "failed-at";
+    private static final String FAILED = "failed:";
+    private static final String FAILED_AT = "failed-at:";
 
     /** How far the typing fields are held off the edges of a dialog, in dp. */
     private static final int AN_EDGE = 20;
@@ -257,6 +257,11 @@ public final class S3Backup {
         return SyncUpSettings.flag(AUTO, false) && S3Settings.configured();
     }
 
+    static long lastSent(String account) {
+        SharedPreferences state = state();
+        return state == null ? 0 : state.getLong(SENT + account, 0);
+    }
+
     /**
      * Sends an automatic backup, on the thread that is already writing one.
      *
@@ -272,7 +277,7 @@ public final class S3Backup {
             SharedPreferences state = state();
             if (state != null) {
                 state.edit().putLong(SENT + source.account(), System.currentTimeMillis())
-                        .remove(FAILED).remove(FAILED_AT).apply();
+                        .remove(FAILED + source.account()).remove(FAILED_AT + source.account()).apply();
             }
             return true;
         } catch (Exception ex) {
@@ -280,8 +285,8 @@ public final class S3Backup {
             Logger.printInfo(() -> "s3: an automatic backup did not go: " + why);
             SharedPreferences state = state();
             if (state != null) {
-                state.edit().putString(FAILED, why)
-                        .putLong(FAILED_AT, System.currentTimeMillis()).apply();
+                state.edit().putString(FAILED + source.account(), why)
+                        .putLong(FAILED_AT + source.account(), System.currentTimeMillis()).apply();
             }
             return false;
         }
@@ -724,11 +729,12 @@ public final class S3Backup {
             return "Works with Back up automatically above, which has to be on as well.";
         }
         SharedPreferences state = state();
-        String failed = state == null ? null : state.getString(FAILED, null);
+        String owner = accountFolder();
+        String failed = state == null ? null : state.getString(FAILED + owner, null);
         if (failed != null) {
             return "The last one did not go: " + failed;
         }
-        long sent = state == null ? 0 : state.getLong(SENT + accountFolder(), 0);
+        long sent = lastSent(owner);
         if (sent <= 0) {
             return "Each automatic backup is sent here as well.";
         }
@@ -971,13 +977,14 @@ public final class S3Backup {
             return saying;
         }
         SharedPreferences state = state();
-        String failed = state == null ? null : state.getString(FAILED, null);
+        String owner = accountFolder();
+        String failed = state == null ? null : state.getString(FAILED + owner, null);
         if (failed == null) {
             return saying;
         }
-        long at = state.getLong(FAILED_AT, 0);
+        long at = state.getLong(FAILED_AT + owner, 0);
         // Named for the moment it failed, so putting one away does not put the next one away.
-        saying.add(new SettingsAlert("s3-backup-failed:" + at, SettingsAlert.Level.WARNING,
+        saying.add(new SettingsAlert("s3-backup-failed:" + owner + ":" + at, SettingsAlert.Level.WARNING,
                 "The automatic backup to S3 did not go", failed, null));
         return saying;
     }
